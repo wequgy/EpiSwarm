@@ -180,14 +180,21 @@ def run_fresh_held_out_evaluation() -> Dict[str, Any]:
         "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days"
     }
 
-    # Recompute overall validation status
-    val_targets = [k for k, v in card_data["targets"].items() if not v.get("in_sample", False)]
-    passed_cnt = sum(1 for k in val_targets if card_data["targets"][k].get("passed", False))
-    tot_cnt = len(val_targets)
-    card_data["targets_passed"] = f"{passed_cnt}/{tot_cnt}"
-    card_data["status"] = (
-        "UNCALIBRATED" if passed_cnt == 0 else
-        ("VALIDATED" if passed_cnt == tot_cnt else "PARTIALLY_VALIDATED")
+    # Recompute overall validation status via automated provenance
+    status, targets_passed, failed_targets = evaluate_validation_status(
+        card_data["targets"],
+        calibration_windows=["Wave 1", "Wave 1 (March 1 - May 31, 2020)", "London_Wave1_2020-03-01_to_2020-05-31"],
+        parameter_provenance=card_data.get("parameter_provenance"),
+        is_calibrated=True,
+    )
+    card_data["status"] = status
+    card_data["targets_passed"] = targets_passed
+    card_data["failed_targets"] = failed_targets
+    card_data["fresh_dataset_guidance"] = (
+        "To establish genuine empirical validation without data snooping or overfitting: "
+        "Do not re-tune on Wave 3. Obtain an external UKHSA / NHS surveillance dataset "
+        "from an unobserved region outside this repository (e.g. Greater Manchester Wave 1 "
+        "or Birmingham & West Midlands Wave 1) and evaluate via HeldOutEvaluationGate."
     )
     card_data["generated_at"] = datetime.now(timezone.utc).isoformat()
     card_path.write_text(json.dumps(card_data, indent=2), encoding="utf-8")
@@ -209,7 +216,9 @@ def run_fresh_held_out_evaluation() -> Dict[str, Any]:
 
 
 from episwarm.evidence.validation_controls import (
-    ValidationCard, render_markdown_report_from_card
+    ValidationCard,
+    render_markdown_report_from_card,
+    evaluate_validation_status,
 )
 
 
@@ -217,11 +226,13 @@ def _update_validation_report(card_data: Dict[str, Any], report_path: Path) -> N
     val_card = ValidationCard(
         status=card_data["status"],
         region_id=card_data.get("region", "Greater London Reference Pack"),
-        targets_passed=card_data.get("targets_passed", "0/4"),
+        targets_passed=card_data.get("targets_passed", "0/2"),
         targets=card_data["targets"],
-        all_passed=(card_data["status"] == "VALIDATED")
+        all_passed=(card_data["status"] == "VALIDATED"),
+        failed_targets=card_data.get("failed_targets"),
+        fresh_dataset_guidance=card_data.get("fresh_dataset_guidance"),
+        assumptions=card_data.get("assumptions"),
     )
-    val_card.assumptions = card_data.get("assumptions")
     report_text = render_markdown_report_from_card(val_card)
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report_text, encoding="utf-8")

@@ -14,6 +14,7 @@ from episwarm.engine.sim import run_simulation, SimulationResults
 from episwarm.analysis.replicates import run_replicates, ReplicateSummary
 from episwarm.service.models import (
     RunCreateRequest,
+    RunCard,
     RunSummary,
     MetricsSummary,
     MetricBounds,
@@ -100,16 +101,36 @@ class SimulationService:
         )
 
         # Single primary replicate for fine-grained trajectory time series and spatial telemetry
+        job_storage_dir = Path("runs") / job_id
         primary_results = run_simulation(
             pop=pop,
             disease_pack=d_pack,
             scenario_pack=s_pack,
             behavior_mode=req.behavior_mode,
+            allow_degrade=req.allow_degrade,
             step_callback=step_callback,
+            storage_dir=job_storage_dir,
+            job_id=job_id,
         )
 
-        # Multi-replicate summary if requested
-        if req.n_replicates > 1:
+        if primary_results.checkpoint is not None:
+            job_storage_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                import pickle
+                with open(job_storage_dir / "checkpoint.pkl", "wb") as f:
+                    pickle.dump(primary_results.checkpoint, f)
+                with open(job_storage_dir / "latest_checkpoint.pkl", "wb") as f:
+                    pickle.dump(primary_results.checkpoint, f)
+            except Exception:
+                pass
+
+        pk_hosp_primary = float(np.max(primary_results.daily_hospital_demand))
+        pk_icu_primary = float(np.max(primary_results.daily_icu_demand))
+        inf_state_idx = primary_results.state_names.index("I_symp") if "I_symp" in primary_results.state_names else 0
+        pk_day_primary = float(np.argmax(primary_results.daily_state_counts[:, inf_state_idx]))
+
+        # Multi-replicate evaluation
+        if req.n_replicates >= 30:
             rep_summary = run_replicates(
                 pop=pop,
                 disease_pack=d_pack,
@@ -118,79 +139,114 @@ class SimulationService:
                 base_seed=req.random_seed,
                 behavior_mode=req.behavior_mode,
             )
+            # Replicates >= 30: Use true empirical bootstrap/asymptotic 95% confidence intervals
+            def _build_bounded_metric(key: str, fallback_mean: float, default_std: float = 0.0) -> MetricBounds:
+                m = float(rep_summary.means.get(key, fallback_mean))
+                lo = rep_summary.ci_95_lower.get(key)
+                hi = rep_summary.ci_95_upper.get(key)
+                sd = rep_summary.stds.get(key, default_std)
+                return MetricBounds(
+                    mean=m,
+                    ci_lower=float(lo) if lo is not None else None,
+                    ci_upper=float(hi) if hi is not None else None,
+                    std=float(sd) if sd is not None else None,
+                )
+
             metrics = MetricsSummary(
-                attack_rate=MetricBounds(
-                    mean=float(rep_summary.means.get("attack_rate", primary_results.attack_rate)),
-                    ci_lower=float(rep_summary.ci_95_lower.get("attack_rate", primary_results.attack_rate * 0.9)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("attack_rate", primary_results.attack_rate * 1.1)),
-                    std=float(rep_summary.stds.get("attack_rate", 0.0)),
-                ),
-                peak_day=MetricBounds(
-                    mean=float(rep_summary.means.get("peak_day", 28.0)),
-                    ci_lower=float(rep_summary.ci_95_lower.get("peak_day", 25.0)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("peak_day", 31.0)),
-                    std=float(rep_summary.stds.get("peak_day", 1.0)),
-                ),
-                total_deaths=MetricBounds(
-                    mean=float(rep_summary.means.get("total_deaths", primary_results.total_deaths)),
-                    ci_lower=float(rep_summary.ci_95_lower.get("total_deaths", primary_results.total_deaths * 0.85)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("total_deaths", primary_results.total_deaths * 1.15)),
-                    std=float(rep_summary.stds.get("total_deaths", 0.0)),
-                ),
-                peak_hospital_demand=MetricBounds(
-                    mean=float(rep_summary.means.get("peak_hospital_demand", float(np.max(primary_results.daily_hospital_demand)))),
-                    ci_lower=float(rep_summary.ci_95_lower.get("peak_hospital_demand", float(np.max(primary_results.daily_hospital_demand)) * 0.9)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("peak_hospital_demand", float(np.max(primary_results.daily_hospital_demand)) * 1.1)),
-                    std=float(rep_summary.stds.get("peak_hospital_demand", 0.0)),
-                ),
-                peak_icu_demand=MetricBounds(
-                    mean=float(rep_summary.means.get("peak_icu_demand", float(np.max(primary_results.daily_icu_demand)))),
-                    ci_lower=float(rep_summary.ci_95_lower.get("peak_icu_demand", float(np.max(primary_results.daily_icu_demand)) * 0.9)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("peak_icu_demand", float(np.max(primary_results.daily_icu_demand)) * 1.1)),
-                    std=float(rep_summary.stds.get("peak_icu_demand", 0.0)),
-                ),
-                overflow_deaths=MetricBounds(
-                    mean=float(rep_summary.means.get("overflow_deaths", primary_results.overflow_deaths)),
-                    ci_lower=float(rep_summary.ci_95_lower.get("overflow_deaths", 0.0)),
-                    ci_upper=float(rep_summary.ci_95_upper.get("overflow_deaths", primary_results.overflow_deaths * 1.2)),
-                    std=float(rep_summary.stds.get("overflow_deaths", 0.0)),
-                ),
+                attack_rate=_build_bounded_metric("attack_rate", primary_results.attack_rate),
+                peak_day=_build_bounded_metric("peak_day", pk_day_primary, 1.0),
+                total_deaths=_build_bounded_metric("total_deaths", float(primary_results.total_deaths)),
+                peak_hospital_demand=_build_bounded_metric("peak_hospital_demand", pk_hosp_primary),
+                peak_icu_demand=_build_bounded_metric("peak_icu_demand", pk_icu_primary),
+                overflow_deaths=_build_bounded_metric("overflow_deaths", float(primary_results.overflow_deaths)),
+            )
+        elif req.n_replicates > 1:
+            # 1 < n_replicates < 30: Report empirical sample mean and sample std, but NO fabricated asymptotic CI
+            rep_summary = run_replicates(
+                pop=pop,
+                disease_pack=d_pack,
+                scenario_pack=s_pack,
+                n_replicates=req.n_replicates,
+                base_seed=req.random_seed,
+                behavior_mode=req.behavior_mode,
+            )
+            def _build_small_n_metric(key: str, fallback_mean: float) -> MetricBounds:
+                m = float(rep_summary.means.get(key, fallback_mean))
+                sd = float(rep_summary.stds.get(key, 0.0))
+                return MetricBounds(
+                    mean=m,
+                    ci_lower=None,
+                    ci_upper=None,
+                    std=sd,
+                )
+
+            metrics = MetricsSummary(
+                attack_rate=_build_small_n_metric("attack_rate", primary_results.attack_rate),
+                peak_day=_build_small_n_metric("peak_day", pk_day_primary),
+                total_deaths=_build_small_n_metric("total_deaths", float(primary_results.total_deaths)),
+                peak_hospital_demand=_build_small_n_metric("peak_hospital_demand", pk_hosp_primary),
+                peak_icu_demand=_build_small_n_metric("peak_icu_demand", pk_icu_primary),
+                overflow_deaths=_build_small_n_metric("overflow_deaths", float(primary_results.overflow_deaths)),
             )
         else:
-            pk_hosp = float(np.max(primary_results.daily_hospital_demand))
-            pk_icu = float(np.max(primary_results.daily_icu_demand))
+            # Single stochastic run (n_replicates == 1): Exactly measured scalars without invented uncertainty bands
             metrics = MetricsSummary(
-                attack_rate=MetricBounds(
-                    mean=float(primary_results.attack_rate),
-                    ci_lower=float(primary_results.attack_rate * 0.95),
-                    ci_upper=float(primary_results.attack_rate * 1.05),
-                ),
-                peak_day=MetricBounds(
-                    mean=float(np.argmax(primary_results.daily_state_counts[:, primary_results.state_names.index("I_symp")] if "I_symp" in primary_results.state_names else 0)),
-                    ci_lower=float(max(0, np.argmax(primary_results.daily_state_counts[:, 0]) - 2)),
-                    ci_upper=float(np.argmax(primary_results.daily_state_counts[:, 0]) + 2),
-                ),
-                total_deaths=MetricBounds(
-                    mean=float(primary_results.total_deaths),
-                    ci_lower=float(primary_results.total_deaths * 0.95),
-                    ci_upper=float(primary_results.total_deaths * 1.05),
-                ),
-                peak_hospital_demand=MetricBounds(
-                    mean=pk_hosp,
-                    ci_lower=pk_hosp * 0.95,
-                    ci_upper=pk_hosp * 1.05,
-                ),
-                peak_icu_demand=MetricBounds(
-                    mean=pk_icu,
-                    ci_lower=pk_icu * 0.95,
-                    ci_upper=pk_icu * 1.05,
-                ),
-                overflow_deaths=MetricBounds(
-                    mean=float(primary_results.overflow_deaths),
-                    ci_lower=float(primary_results.overflow_deaths * 0.95),
-                    ci_upper=float(primary_results.overflow_deaths * 1.05),
-                ),
+                attack_rate=MetricBounds(mean=float(primary_results.attack_rate), ci_lower=None, ci_upper=None, std=None),
+                peak_day=MetricBounds(mean=pk_day_primary, ci_lower=None, ci_upper=None, std=None),
+                total_deaths=MetricBounds(mean=float(primary_results.total_deaths), ci_lower=None, ci_upper=None, std=None),
+                peak_hospital_demand=MetricBounds(mean=pk_hosp_primary, ci_lower=None, ci_upper=None, std=None),
+                peak_icu_demand=MetricBounds(mean=pk_icu_primary, ci_lower=None, ci_upper=None, std=None),
+                overflow_deaths=MetricBounds(mean=float(primary_results.overflow_deaths), ci_lower=None, ci_upper=None, std=None),
             )
+
+        manifest = getattr(primary_results, "manifest", {}) or {}
+        runtime_ms = float(manifest.get("runtime_sec", 0.0) * 1000.0)
+
+        # Derive trust tier and validation status from verified validation card
+        card_path = Path("docs/validation/VALIDATION_CARD.json")
+        val_status = "UNCALIBRATED"
+        trust_tier = "Tier 3: Uncalibrated"
+        if card_path.exists():
+            try:
+                cdata = json.loads(card_path.read_text(encoding="utf-8"))
+                c_stat = cdata.get("status", "UNCALIBRATED")
+                val_status = c_stat
+                if c_stat == "VALIDATED":
+                    trust_tier = "Tier 1: Validated"
+                elif c_stat == "PARTIALLY_VALIDATED":
+                    trust_tier = "Tier 2: Partially Validated"
+                elif c_stat == "UNVALIDATED":
+                    trust_tier = "Tier 3: Unvalidated (Held-out Evaluation Failed)"
+                elif c_stat == "COMPROMISED":
+                    trust_tier = "Tier 4: Compromised"
+                else:
+                    trust_tier = "Tier 3: Uncalibrated"
+            except Exception:
+                pass
+
+        run_card = RunCard(
+            run_id=job_id,
+            requested_mode=req.behavior_mode,
+            active_backend=manifest.get("policy_backend", req.behavior_mode),
+            decision_counts=manifest.get("decision_counts", {
+                "decision_model": 0,
+                "cache_hit": 0,
+                "student": 0,
+                "rule": 0,
+                "degraded": 0,
+            }),
+            cache_hits=manifest.get("cache_hits", 0),
+            degraded_count=manifest.get("degraded_count", 0),
+            allow_degrade=req.allow_degrade,
+            estimated_cost_usd=0.0,
+            estimated_latency_ms=runtime_ms,
+            assumed_or_synthetic_inputs=[
+                str(a.get("parameter", "")) if isinstance(a, dict) else str(a)
+                for a in getattr(primary_results, "assumptions", [])
+            ],
+            replicate_count=req.n_replicates,
+            trust_tier=trust_tier,
+        )
 
         summary = RunSummary(
             job_id=job_id,
@@ -201,9 +257,10 @@ class SimulationService:
             scale_agents=req.scale_agents,
             n_replicates=req.n_replicates,
             metrics=metrics,
-            validation_status="UNCALIBRATED",
+            validation_status=val_status,
             validation_card_url="/api/v1/validation/card",
             is_mock=False,
+            run_card=run_card,
         )
 
         timeseries = self._build_timeseries(primary_results, job_id)

@@ -22,9 +22,17 @@ export const HonestyBanner: React.FC = () => {
         </span>
         <TrustBadge status={status} size="sm" />
         <span className="text-slate-500 hidden sm:inline">
-          {status === 'PARTIALLY_VALIDATED'
-            ? 'Calibrated on London Wave 1 (targets 0/3 satisfied; quarantined audits Y1-Y7)'
-            : 'Pre-registered benchmarks pending empirical multi-target verification'}
+          {status === 'UNVALIDATED' ? (
+            <span className="text-rose-700 font-medium">
+              Held-out evaluation FAILED (0/2 passed: Wave 3 peak 33d late / 0.30x ratio; Wave 2 compromised). Fresh external dataset required.
+            </span>
+          ) : status === 'PARTIALLY_VALIDATED' ? (
+            'Calibrated on London Wave 1 (targets partially satisfied)'
+          ) : status === 'VALIDATED' ? (
+            'Empirically validated on out-of-sample surveillance benchmarks'
+          ) : (
+            'Pre-registered benchmarks pending empirical multi-target verification'
+          )}
         </span>
       </div>
 

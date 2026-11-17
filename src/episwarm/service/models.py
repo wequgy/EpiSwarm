@@ -97,16 +97,34 @@ class PackValidationResult(BaseModel):
 class RunCreateRequest(BaseModel):
     """Specification for launching a new simulation run job."""
     model_config = ConfigDict(extra="ignore")
-    region_id: str = Field(default="example_synthetic", description="Region identifier")
+    region_id: str = Field(..., description="Region identifier")
     disease_id: str = Field(default="respiratory_generic", description="Pathogen pack identifier")
-    scenario_id: str = Field(default="targeted_containment", description="Scenario pack identifier")
+    scenario_id: str = Field(..., description="Scenario pack identifier (e.g. targeted_containment)")
     scale_agents: int = Field(default=3000, ge=100, le=50000, description="Synthetic agent population size")
-    behavior_mode: str = Field(default="rule", description="Behavior policy mode: none | rule | llm")
-    n_replicates: int = Field(default=5, ge=1, le=50, description="Number of stochastic replicates")
+    behavior_mode: str = Field(default="rule", description="Behavior policy mode: none | rule | student | decision_model | full_agent")
+    allow_degrade: bool = Field(default=False, description="Whether to allow degradation to rule policy if preferred backend unavailable")
+    n_replicates: int = Field(default=1, ge=1, le=50, description="Number of stochastic replicates")
     random_seed: int = Field(default=42, description="Base pseudorandom generator seed")
     horizon_days: Optional[int] = Field(default=None, ge=1, le=365, description="Override simulation horizon")
     pause_at_day: Optional[int] = Field(default=None, ge=1, description="Day to pause and snapshot state")
     use_mock: bool = Field(default=False, description="Execute fast synthetic mock run for offline UI testing")
+
+
+class RunCard(BaseModel):
+    """Provenance and runtime audit record for a simulation execution."""
+    model_config = ConfigDict(extra="ignore")
+    run_id: str = Field(..., description="Unique simulation run identifier")
+    requested_mode: str = Field(..., description="Requested behavior mode: none | rule | student | decision_model | full_agent")
+    active_backend: str = Field(..., description="Active engine or policy backend that executed decisions")
+    decision_counts: Dict[str, int] = Field(default_factory=dict, description="Decision counts breakdown by backend/source")
+    cache_hits: int = Field(default=0, description="Count of decisions retrieved from cache")
+    degraded_count: int = Field(default=0, description="Count of degraded decisions when fallback was permitted")
+    allow_degrade: bool = Field(default=False, description="Whether degradation was permitted")
+    estimated_cost_usd: float = Field(default=0.0, description="Estimated API reasoning cost in USD")
+    estimated_latency_ms: float = Field(default=0.0, description="Total simulation latency in milliseconds")
+    assumed_or_synthetic_inputs: List[str] = Field(default_factory=list, description="List of uncalibrated or synthetic parameters")
+    replicate_count: int = Field(default=1, description="Number of stochastic replicates executed")
+    trust_tier: str = Field(default="Tier 3: Uncalibrated", description="Readiness/validation trust tier")
 
 
 class JobRecord(BaseModel):
@@ -124,6 +142,7 @@ class JobRecord(BaseModel):
     error: Optional[str] = Field(default=None, description="Error message if status is FAILED")
     results_summary: Optional[Dict[str, Any]] = Field(default=None, description="High-level metrics summary")
     is_mock: bool = Field(default=False, description="Whether generated via mock test fixture")
+    run_card: Optional[RunCard] = Field(default=None, description="Execution provenance and audit run card")
 
 
 class JobListResponse(BaseModel):
@@ -144,10 +163,14 @@ class JobCancelResponse(BaseModel):
 # ==============================================================================
 
 class MetricBounds(BaseModel):
-    """Mean and 95% confidence intervals for a scalar summary outcome."""
+    """Mean and 95% confidence intervals for a scalar summary outcome.
+    
+    When n_replicates < 30 (or single stochastic run), ci_lower and ci_upper must be None
+    to prevent fabricating asymptotic normal confidence intervals without empirical support.
+    """
     mean: float
-    ci_lower: float
-    ci_upper: float
+    ci_lower: Optional[float] = None
+    ci_upper: Optional[float] = None
     std: Optional[float] = None
 
 
@@ -175,6 +198,7 @@ class RunSummary(BaseModel):
     validation_card_url: str = Field(default="/api/v1/validation/card")
     is_mock: bool = Field(default=False, description="Flag indicating mock fixture data")
     banner: Optional[str] = Field(default=None, description="Banner message (e.g. MOCK DATA warning)")
+    run_card: Optional[RunCard] = Field(default=None, description="Execution provenance and audit run card")
 
 
 class TimeSeriesData(BaseModel):

@@ -11,6 +11,8 @@ import os
 import json
 import hashlib
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Union
@@ -36,21 +38,77 @@ class DecisionResult:
     fallback: bool = False
 
 
+class AdaptiveRateLimiter:
+    """Adaptive rate limiter with concurrency throttling and backoff on rate limits."""
+
+    def __init__(self, max_concurrent: int = 4, min_interval_sec: float = 0.05):
+        self.max_concurrent = max_concurrent
+        self.min_interval_sec = min_interval_sec
+        self._lock = threading.Lock()
+        self._last_call_time: float = 0.0
+        self._current_backoff: float = 0.0
+        self._consecutive_success: int = 0
+
+    def acquire(self) -> None:
+        """Throttle requests according to current backoff state and minimum interval."""
+        with self._lock:
+            now = time.time()
+            elapsed = now - self._last_call_time
+            wait_time = max(0.0, self.min_interval_sec + self._current_backoff - elapsed)
+            if wait_time > 0:
+                time.sleep(wait_time)
+            self._last_call_time = time.time()
+
+    def record_success(self) -> None:
+        """Gradually decrease backoff on consecutive successes."""
+        with self._lock:
+            self._consecutive_success += 1
+            if self._consecutive_success >= 5 and self._current_backoff > 0.0:
+                self._current_backoff = max(0.0, self._current_backoff * 0.75 - 0.01)
+                self._consecutive_success = 0
+
+    def record_throttle(self) -> None:
+        """Increase backoff when throttling or rate limiting (429) occurs."""
+        with self._lock:
+            self._consecutive_success = 0
+            self._current_backoff = min(2.0, max(0.2, (self._current_backoff + 0.1) * 2.0))
+
+
+_SENTINEL = object()
+
+
 class GeminiDecisionClient:
     """Client for Google's Gemini Decision 1 API (gemini-decision-1) via google-genai."""
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
+        api_key: Any = _SENTINEL,
         cache_dir: Optional[Path] = None,
         model: str = "gemini-decision-1",
         timeout_sec: float = 10.0,
+        allow_degrade: bool = False,
+        budget_cap_usd: Optional[float] = None,
+        max_batch_size: int = 1000,
+        max_concurrency: int = 4,
     ):
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
+        if api_key is _SENTINEL:
+            self.api_key = os.environ.get("GEMINI_API_KEY")
+        else:
+            self.api_key = api_key
         self.model = model
         self.timeout_sec = timeout_sec
+        self.allow_degrade = allow_degrade
+        self.budget_cap_usd = budget_cap_usd
+        self.max_batch_size = max_batch_size
+        self.max_concurrency = max_concurrency
+        self.rate_limiter = AdaptiveRateLimiter(max_concurrent=max_concurrency)
         self.cache_dir = cache_dir or (Path(__file__).resolve().parent.parent.parent.parent / "runs" / "decision_cache")
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+        self.total_input_tokens: int = 0
+        self.total_cost_usd: float = 0.0
+        self.total_queries: int = 0
+        self.fallback_count: int = 0
 
         self._client = None
         if self.api_key:
@@ -76,9 +134,50 @@ class GeminiDecisionClient:
         """Evaluate a batch of closed-set questions against a shared input context.
 
         Batches up to 1,000 questions per request with zero output tokens and calibrated probabilities.
+        Splits batches exceeding max_batch_size into chunks.
         """
         if not questions:
             return {}
+
+        # If question count exceeds max_batch_size, chunk and evaluate concurrently
+        if len(questions) > self.max_batch_size:
+            all_results: Dict[str, DecisionResult] = {}
+            q_items = list(questions.items())
+            chunks = [
+                dict(q_items[i:i + self.max_batch_size])
+                for i in range(0, len(q_items), self.max_batch_size)
+            ]
+            if len(chunks) == 1:
+                return self.make_decisions(input_context, chunks[0], use_cache=use_cache)
+
+            # Concurrent chunk execution with adaptive rate-limiting
+            n_workers = min(self.max_concurrency, len(chunks))
+            with ThreadPoolExecutor(max_workers=n_workers) as executor:
+                futures = {
+                    executor.submit(self.make_decisions, input_context, chunk, use_cache): idx
+                    for idx, chunk in enumerate(chunks)
+                }
+                for fut in as_completed(futures):
+                    chunk_res = fut.result()
+                    all_results.update(chunk_res)
+            return all_results
+
+        self.total_queries += len(questions)
+
+        # Estimate and track input tokens & cost ($0.10 per 1M input tokens)
+        ctx_tokens = int(len(input_context.split()) * 1.33)
+        q_tokens = sum(int(len(q.get("instructions", "").split()) * 1.33) for q in questions.values())
+        est_tokens = max(1, ctx_tokens + q_tokens)
+        cost_for_call = (est_tokens / 1_000_000.0) * 0.10
+
+        if self.budget_cap_usd is not None and (self.total_cost_usd + cost_for_call) > self.budget_cap_usd:
+            raise RuntimeError(
+                f"Gemini Decision budget cap exceeded: accumulated ${self.total_cost_usd + cost_for_call:.4f} "
+                f"exceeds limit ${self.budget_cap_usd:.4f}. Execution halted."
+            )
+
+        self.total_input_tokens += est_tokens
+        self.total_cost_usd += cost_for_call
 
         req_hash = self._hash_request(input_context, questions)
         cache_file = self.cache_dir / f"{req_hash}.json"
@@ -110,10 +209,22 @@ class GeminiDecisionClient:
                 self._save_cache(cache_file, results)
                 return results
             except Exception as e:
-                # Fall back gracefully to calibrated deterministic fallback
-                pass
+                if not self.allow_degrade:
+                    raise RuntimeError(
+                        f"Gemini Decision live API call failed: {e}. "
+                        f"allow_degrade is False so execution cannot silently degrade."
+                    )
+                self.fallback_count += len(questions)
+
+        # If client is None and allow_degrade is False, fail fast
+        if self._client is None and not self.allow_degrade:
+            raise RuntimeError(
+                f"Gemini Decision API key missing or client initialization failed and allow_degrade=False. "
+                f"Provide GEMINI_API_KEY or enable allow_degrade."
+            )
 
         # Deterministic offline fallback (clearly labeled)
+        self.fallback_count += len(questions)
         results = self._deterministic_fallback(input_context, questions)
         self._save_cache(cache_file, results)
         return results
@@ -153,6 +264,7 @@ class GeminiDecisionClient:
         backoff = 0.5
         for attempt in range(retries):
             try:
+                self.rate_limiter.acquire()
                 response = self._client.decisions.create(
                     model=self.model,
                     input=dt.Input(text=input_context),
@@ -160,8 +272,10 @@ class GeminiDecisionClient:
                     api_version="v1beta",
                     timeout=self.timeout_sec,
                 )
+                self.rate_limiter.record_success()
                 return response
             except Exception as e:
+                self.rate_limiter.record_throttle()
                 if attempt == retries - 1:
                     raise e
                 time.sleep(backoff)
@@ -191,17 +305,15 @@ class GeminiDecisionClient:
         return out
 
     def _deterministic_fallback(self, input_context: str, questions: Dict[str, Dict[str, Any]]) -> Dict[str, DecisionResult]:
+        ctx_lower = input_context.lower()
         out = {}
         for qid, q_spec in questions.items():
-            out[qid] = self._fallback_single(qid, q_spec, input_context)
+            out[qid] = self._fallback_single(qid, q_spec, ctx_lower)
         return out
 
     def _fallback_single(self, qid: str, q_spec: Dict[str, Any], input_context: str) -> DecisionResult:
-        import re
         q_type = q_spec.get("type", "choice").lower()
         instr_q = (q_spec.get("instructions", "") + " " + qid).lower()
-        instr_all = instr_q + " " + input_context.lower()
-        instr = instr_all
 
         synonyms = {
             "area_id": ["area", "region", "borough", "district", "p_code", "gss_code", "code"],
@@ -223,27 +335,15 @@ class GeminiDecisionClient:
 
             for opt in options:
                 opt_lower = opt.lower()
-                tokens = [t for t in re.split(r'[_ \-]+', opt_lower) if len(t) > 1]
                 syns = synonyms.get(opt_lower, [])
                 score = 0
-                # Specific question instruction match has heavy weight
                 if opt_lower in instr_q:
                     score += 20
-                for t in tokens:
-                    if t in instr_q:
-                        score += 10
                 for s in syns:
                     if s in instr_q:
                         score += 8
-                # General context match has lower weight
-                if opt_lower in instr_all:
+                if opt_lower in input_context:
                     score += 2
-                for t in tokens:
-                    if t in instr_all:
-                        score += 1
-                for s in syns:
-                    if s in instr_all:
-                        score += 1
 
                 if score > best_score:
                     best_score = score
@@ -261,10 +361,10 @@ class GeminiDecisionClient:
                 fallback=True,
             )
         elif q_type in ("noul", "bool", "boolean"):
-            pos_words = ["substantiate", "yes", "true", "confirm", "verified", "valid", "state"]
-            neg_words = ["not", "contradict", "unsupported", "false", "disagree"]
-            pos_score = sum(1 for w in pos_words if w in instr)
-            neg_score = sum(1 for w in neg_words if w in instr)
+            pos_words = ("substantiate", "yes", "true", "confirm", "verified", "valid", "state")
+            neg_words = ("not", "contradict", "unsupported", "false", "disagree")
+            pos_score = sum(1 for w in pos_words if w in instr_q)
+            neg_score = sum(1 for w in neg_words if w in instr_q)
             val = pos_score >= neg_score
             prob = 0.85 if val else 0.15
             return DecisionResult(
@@ -279,7 +379,7 @@ class GeminiDecisionClient:
         else:
             # Score / rubric
             legend = q_spec.get("legend", ["Low", "Medium", "High"])
-            chosen = legend[0] if "low" in instr else (legend[-1] if "high" in instr else legend[len(legend) // 2])
+            chosen = legend[0] if "low" in instr_q else (legend[-1] if "high" in instr_q else legend[len(legend) // 2])
             probs = {item: 1.0 / len(legend) for item in legend}
             probs[chosen] = 0.70
             norm = sum(probs.values())
@@ -465,3 +565,67 @@ def check_report_numerical_claims(
             "fallback": d.fallback if d else True,
         })
     return out
+
+
+def sample_action(
+    probabilities: Dict[str, float],
+    rng: Optional[np.random.Generator] = None,
+) -> str:
+    """Sample an action categorically from calibrated probabilities (never argmax)."""
+    if not probabilities:
+        return "none"
+    options = list(probabilities.keys())
+    probs = np.array(list(probabilities.values()), dtype=np.float64)
+    total = np.sum(probs)
+    if total <= 0:
+        probs = np.ones(len(options)) / len(options)
+    else:
+        probs /= total
+
+    if rng is not None:
+        idx = rng.choice(len(options), p=probs)
+    else:
+        idx = np.random.choice(len(options), p=probs)
+    return str(options[idx])
+
+
+def _json_serializable(val: Any) -> Any:
+    if isinstance(val, (np.bool_,)):
+        return bool(val)
+    if isinstance(val, (np.integer,)):
+        return int(val)
+    if isinstance(val, (np.floating,)):
+        return float(val)
+    if isinstance(val, np.ndarray):
+        return val.tolist()
+    if hasattr(val, "item"):
+        return val.item()
+    return str(val)
+
+
+def log_decisions_batch_to_disk(
+    storage_dir: Union[str, Path],
+    day: int,
+    records: List[Dict[str, Any]],
+) -> None:
+    """Append per-agent decision records in batch to disk in runs/{job_id}/decisions/day_{day}.jsonl."""
+    if not records:
+        return
+    dir_path = Path(storage_dir) / "decisions"
+    dir_path.mkdir(parents=True, exist_ok=True)
+    file_path = dir_path / f"day_{day}.jsonl"
+    lines = [json.dumps(r, default=_json_serializable) for r in records]
+    with open(file_path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def log_decision_to_disk(
+    storage_dir: Union[str, Path],
+    day: int,
+    record: Dict[str, Any],
+) -> None:
+    """Append per-agent decision record to disk in runs/{job_id}/decisions/day_{day}.jsonl."""
+    log_decisions_batch_to_disk(storage_dir, day, [record])
+
+
+

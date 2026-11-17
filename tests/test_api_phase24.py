@@ -40,7 +40,7 @@ def test_validation_card_endpoint():
     assert resp.status_code == 200
     data = resp.json()
     assert "status" in data
-    assert data["status"] in ("UNCALIBRATED", "PARTIALLY_VALIDATED", "VALIDATED")
+    assert data["status"] in ("UNCALIBRATED", "UNVALIDATED", "PARTIALLY_VALIDATED", "VALIDATED")
     assert "targets" in data
 
 

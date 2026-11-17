@@ -42,7 +42,11 @@ from episwarm.calibrate.smc_abc import (
     run_smc_abc,
 )
 from episwarm.evidence.ledger import EvidenceLedger
-from episwarm.evidence.validation_controls import ValidationCard, render_markdown_report_from_card
+from episwarm.evidence.validation_controls import (
+    ValidationCard,
+    render_markdown_report_from_card,
+    evaluate_validation_status,
+)
 from scripts.run_spatial_validation_wave1 import (
     acquire_borough_cases_and_get_arrivals,
     load_policy_interventions_from_timeline,
@@ -422,7 +426,9 @@ def run_full_diagnosis_and_improvement(
         "spearman_rho": round(final_rho, 3),
         "threshold": ">= 0.60",
         "method": f"agent_simulator_{n_seeds}_seeds_{scale_agents}_agents_multiseed",
-        "status": "PASS" if pass_spatial else "FAIL",
+        "in_sample": True,
+        "window": "Wave 1 (March 1 - May 31, 2020)",
+        "status": "IN-SAMPLE",
     }
     card_data["targets"]["healthcare_overflow"] = {
         "passed": bool(pass_ratio and pass_overflow),
@@ -434,21 +440,39 @@ def run_full_diagnosis_and_improvement(
         "overflow_days_error": overflow_diff,
         "thresholds": "peak ratio in [0.75, 1.25], overflow error <= 7 days",
         "method": f"agent_simulator_{n_seeds}_seeds_{scale_agents}_agents_calibrated_h_icu",
-        "status": "PASS" if (pass_ratio and pass_overflow) else "FAIL",
+        "in_sample": True,
+        "window": "Wave 1 (March 1 - May 31, 2020)",
+        "status": "IN-SAMPLE",
     }
 
-    # Honest target status aggregation
-    # Wave 2 remains COMPROMISED; Wave 3 remains FAIL until fresh held-out evaluation
-    out_of_sample_targets = [t for k, t in card_data["targets"].items() if not t.get("in_sample", False)]
-    passed_cnt = sum(1 for t in out_of_sample_targets if t.get("passed", False))
-    tot_cnt = len(out_of_sample_targets)
-    card_data["targets_passed"] = f"{passed_cnt}/{tot_cnt}"
-    if passed_cnt == tot_cnt and tot_cnt > 0:
-        card_data["status"] = "VALIDATED"
-    elif passed_cnt > 0:
-        card_data["status"] = "PARTIALLY_VALIDATED"
-    else:
-        card_data["status"] = "UNCALIBRATED"
+    # Parameter provenance registry mapping fitted parameters to calibration targets
+    card_data["parameter_provenance"] = {
+        "R0_posterior_mean": {"window": "Wave 1", "source_target": "registered_deaths"},
+        "I0_initial_seeds": {"window": "Wave 1", "source_target": "registered_deaths"},
+        "kappa_npi_reduction": {"window": "Wave 1", "source_target": "registered_deaths"},
+        "calibrated_h_icu": {"window": "Wave 1", "source_target": "healthcare_overflow"},
+        "multi_borough_importation_seeding": {"window": "Wave 1", "source_target": "spatial_arrival_ordering"},
+    }
+
+    # Strict honest target status aggregation via automated provenance
+    # Wave 1 targets are in-sample calibration fits.
+    # Out-of-sample: Wave 2 remains COMPROMISED; Wave 3 remains FAIL until fresh held-out evaluation.
+    status, targets_passed, failed_targets = evaluate_validation_status(
+        card_data["targets"],
+        calibration_windows=["Wave 1", "Wave 1 (March 1 - May 31, 2020)", "London_Wave1_2020-03-01_to_2020-05-31"],
+        parameter_provenance=card_data["parameter_provenance"],
+        is_calibrated=True,
+    )
+
+    card_data["status"] = status
+    card_data["targets_passed"] = targets_passed
+    card_data["failed_targets"] = failed_targets
+    card_data["fresh_dataset_guidance"] = (
+        "To establish genuine empirical validation without data snooping or overfitting: "
+        "Do not re-tune on Wave 3. Obtain an external UKHSA / NHS surveillance dataset "
+        "from an unobserved region outside this repository (e.g. Greater Manchester Wave 1 "
+        "or Birmingham & West Midlands Wave 1) and evaluate via HeldOutEvaluationGate."
+    )
     card_data["generated_at"] = datetime.now(timezone.utc).isoformat()
     card_path.write_text(json.dumps(card_data, indent=2), encoding="utf-8")
 
@@ -460,6 +484,9 @@ def run_full_diagnosis_and_improvement(
         targets_passed=card_data["targets_passed"],
         targets=card_data["targets"],
         all_passed=(card_data["status"] == "VALIDATED"),
+        failed_targets=card_data.get("failed_targets"),
+        fresh_dataset_guidance=card_data.get("fresh_dataset_guidance"),
+        assumptions=card_data.get("assumptions"),
     )
     rep_path.write_text(render_markdown_report_from_card(card_obj), encoding="utf-8")
 

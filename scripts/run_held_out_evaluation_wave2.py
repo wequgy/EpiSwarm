@@ -9,14 +9,19 @@ Evaluation on compromised splits is strictly barred.
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from episwarm.evidence.held_out import HeldOutGate, HeldOutGateError
+from episwarm.evidence.validation_controls import evaluate_validation_status
 
 
-def run_held_out_evaluation() -> Dict[str, Any]:
+def run_held_out_evaluation(
+    card_path: Optional[Path] = None,
+    log_path: Optional[Path] = None,
+) -> Dict[str, Any]:
     print("=== EpiSwarm Phase 32: Gated Held-Out Wave 2 Evaluation ===")
-    gate = HeldOutGate(log_path=Path("docs/validation/HELD_OUT_LOG.jsonl"))
+    actual_log = log_path or Path("docs/validation/HELD_OUT_LOG.jsonl")
+    gate = HeldOutGate(log_path=actual_log)
     window_name = "London_Wave2_2020-09-01_to_2020-11-30"
     model_version = "v3.0.0"
 
@@ -34,9 +39,9 @@ def run_held_out_evaluation() -> Dict[str, Any]:
         print("          (e.g., Birmingham/West Midlands Wave 1 or UK Wave 3) must be supplied externally.")
 
         # Update machine card
-        card_path = Path("docs/validation/VALIDATION_CARD.json")
-        if card_path.exists():
-            card_data = json.loads(card_path.read_text(encoding="utf-8"))
+        actual_card_path = card_path or Path("docs/validation/VALIDATION_CARD.json")
+        if actual_card_path.exists():
+            card_data = json.loads(actual_card_path.read_text(encoding="utf-8"))
         else:
             card_data = {"status": "UNCALIBRATED", "targets": {}}
 
@@ -48,15 +53,20 @@ def run_held_out_evaluation() -> Dict[str, Any]:
             "external_dataset_required": True
         }
 
-        val_targets = [k for k, v in card_data["targets"].items() if not v.get("in_sample", False)]
-        passed_cnt = sum(1 for k in val_targets if card_data["targets"][k].get("passed", False))
-        tot_cnt = len(val_targets)
-        card_data["targets_passed"] = f"{passed_cnt}/{tot_cnt}"
-        card_data["status"] = "UNCALIBRATED" if passed_cnt == 0 else ("VALIDATED" if passed_cnt == tot_cnt else "PARTIALLY_VALIDATED")
+        status, targets_passed, failed_targets = evaluate_validation_status(
+            card_data["targets"],
+            calibration_windows=["Wave 1", "Wave 1 (March 1 - May 31, 2020)"],
+            parameter_provenance=card_data.get("parameter_provenance"),
+            is_calibrated=True,
+        )
+        card_data["status"] = status
+        card_data["targets_passed"] = targets_passed
+        card_data["failed_targets"] = failed_targets
         card_data["generated_at"] = datetime.now(timezone.utc).isoformat()
 
-        card_path.write_text(json.dumps(card_data, indent=2), encoding="utf-8")
-        print(f"\nUpdated machine validation card: {card_path} ({card_data['status']}, {card_data['targets_passed']})")
+        actual_card_path.parent.mkdir(parents=True, exist_ok=True)
+        actual_card_path.write_text(json.dumps(card_data, indent=2), encoding="utf-8")
+        print(f"\nUpdated machine validation card: {actual_card_path} ({card_data['status']}, {card_data['targets_passed']})")
 
         return {
             "status": "COMPROMISED",

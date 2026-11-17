@@ -78,12 +78,28 @@ export interface PackValidationResult {
   details: Record<string, any>;
 }
 
+export interface RunCard {
+  run_id: string;
+  requested_mode: string;
+  active_backend: string;
+  decision_counts: Record<string, number>;
+  cache_hits: number;
+  degraded_count: number;
+  allow_degrade: boolean;
+  estimated_cost_usd: number;
+  estimated_latency_ms: number;
+  assumed_or_synthetic_inputs: string[];
+  replicate_count: number;
+  trust_tier: string;
+}
+
 export interface RunCreateRequest {
   region_id?: string;
   disease_id?: string;
   scenario_id?: string;
   scale_agents?: number;
-  behavior_mode?: 'none' | 'rule' | 'llm';
+  behavior_mode?: 'none' | 'rule' | 'student' | 'decision_model' | 'full_agent' | 'llm';
+  allow_degrade?: boolean;
   n_replicates?: number;
   random_seed?: number;
   horizon_days?: number | null;
@@ -104,6 +120,7 @@ export interface JobRecord {
   error?: string | null;
   results_summary?: Record<string, any> | null;
   is_mock: boolean;
+  run_card?: RunCard | null;
 }
 
 export interface JobListResponse {
@@ -119,8 +136,8 @@ export interface JobCancelResponse {
 
 export interface MetricBounds {
   mean: number;
-  ci_lower: number;
-  ci_upper: number;
+  ci_lower?: number | null;
+  ci_upper?: number | null;
   std?: number | null;
 }
 
@@ -146,6 +163,7 @@ export interface RunSummary {
   validation_card_url: string;
   is_mock: boolean;
   banner?: string | null;
+  run_card?: RunCard | null;
 }
 
 export interface TimeSeriesData {
@@ -255,6 +273,13 @@ export interface ValidationCardResponse {
   targets?: Record<string, any>;
   ledger_authenticated?: boolean;
   generated_at?: string;
+  failed_targets?: Array<{
+    target: string;
+    status: string;
+    reason: string;
+    details?: any;
+  }>;
+  fresh_dataset_guidance?: string;
   [key: string]: any;
 }
 
@@ -271,4 +296,363 @@ export interface ProblemDetail {
   detail: string;
   instance?: string | null;
   invalid_params?: Array<{ name: string; reason: string; type: string }> | null;
+}
+
+export interface LiveDayFrame {
+  job_id: string;
+  day: number;
+  date_iso: string;
+  execution_state: 'running' | 'paused' | 'completed' | 'failed';
+  global_counts: Record<string, number>;
+  area_metrics: Record<string, {
+    active_infections: number;
+    new_infections_today: number;
+    prevalence_rate: number;
+    mean_compliance: number;
+  }>;
+  hospital_status: Record<string, {
+    hospital_id: string;
+    acute_beds_occupied: number;
+    acute_capacity: number;
+    icu_beds_occupied: number;
+    icu_capacity: number;
+    is_breached: boolean;
+    unserved_today: number;
+  }>;
+  effective_r: number;
+  cumulative_deaths: number;
+  active_measures: string[];
+  narrative_events: Array<{ severity: 'info' | 'warning' | 'critical'; message: string }>;
+  commuter_flows?: Array<{ from: string; to: string; volume: number }>;
+  sampled_agents?: Array<{ id: number; home_area: string; work_area: string; state: string }>;
+  wall_time_sec: number;
+  agent_days_per_sec: number;
+  decisions_per_sec: number;
+  backend_status: string;
+}
+
+// Stage T-D: Population and Agent Explorer Types
+export interface AgentSummaryItem {
+  agent_id: number;
+  area_id: string;
+  age: number;
+  sex: string;
+  household_id: number;
+  role: string;
+  routine: string;
+  income_band: string;
+  current_state: string;
+  compliance: number;
+  trust: number;
+  risk_tolerance: number;
+  rumor_susceptibility: number;
+  ever_infected: boolean;
+  is_isolating: boolean;
+  is_masking: boolean;
+  is_vaccinated: boolean;
+}
+
+export interface AgentListResponse {
+  job_id: string;
+  total_population: number;
+  filtered_count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  agents: AgentSummaryItem[];
+}
+
+export interface HouseholdMember {
+  agent_id: number;
+  age: number;
+  sex: string;
+  role: string;
+  current_state: string;
+  ever_infected: boolean;
+}
+
+export interface MemoryLogItem {
+  day: number;
+  event_type: string;
+  details: Record<string, any>;
+  summary: string;
+}
+
+export interface DecisionLogItem {
+  day: number;
+  trigger: string;
+  question: string;
+  context_hash: string;
+  option_probabilities: Record<string, number>;
+  sampled_action: string;
+  backend: string;
+}
+
+export interface AgentDossierResponse {
+  agent_id: number;
+  job_id: string;
+  demographics: {
+    agent_id: number;
+    age: number;
+    sex: string;
+    area_id: string;
+    household_role: string;
+  };
+  household: {
+    household_id: number;
+    size: number;
+    members: HouseholdMember[];
+  };
+  routine: {
+    workplace_id: number;
+    school_id: number;
+    commute_area: string;
+    routine_template: string;
+    wfh_possible: boolean;
+  };
+  risk_factors: {
+    individual_k: number;
+    susceptibility_mult: number;
+    severity_odds: number;
+    caregiver: boolean;
+    self_care: number;
+    support: number;
+    alt_care_access: number;
+    past_bereavement: boolean;
+  };
+  traits: {
+    income_band: string;
+    financial_buffer: number;
+    compliance: number;
+    trust: number;
+    risk_tolerance: number;
+    rumor_susceptibility: number;
+  };
+  state_history: {
+    current_state: string;
+    dwell_remaining_days: number;
+    ever_infected: boolean;
+    is_masking: boolean;
+    is_isolating: boolean;
+    is_vaccinated: boolean;
+    work_avoidance: boolean;
+  };
+  narrative_bio: string;
+  memory_log: MemoryLogItem[];
+  decision_log: DecisionLogItem[];
+}
+
+export interface AgePyramidBracket {
+  bracket: string;
+  male_count: number;
+  female_count: number;
+}
+
+export interface PopulationSummaryResponse {
+  job_id: string;
+  total_agents: number;
+  mean_age: number;
+  female_percentage: number;
+  unique_households: number;
+  age_pyramid: AgePyramidBracket[];
+  household_sizes: Record<string, number>;
+  role_distribution: Record<string, number>;
+  routine_distribution: Record<string, number>;
+  income_distribution: Record<string, number>;
+  trait_distributions: Record<string, number[]>;
+}
+
+export interface AgentFilterParams {
+  page?: number;
+  page_size?: number;
+  sort_by?: string;
+  sort_dir?: 'asc' | 'desc';
+  area_id?: string;
+  age_min?: number;
+  age_max?: number;
+  role?: string;
+  routine?: string;
+  current_state?: string;
+  ever_infected?: boolean;
+  ever_isolated?: boolean;
+  believed_rumor?: boolean;
+  trust_min?: number;
+  trust_max?: number;
+  compliance_min?: number;
+  compliance_max?: number;
+}
+
+export interface AreaWhereWhenItem {
+  area_id: string;
+  name: string;
+  population: number;
+  arrival_day: number;
+  peak_day: number;
+  peak_incidence: number;
+  total_infections: number;
+  attack_rate: number;
+  hospital_strain_day: number;
+  status: string;
+}
+
+export interface WhereWhenResponse {
+  job_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  first_hit_area: string;
+  first_hit_day: number;
+  arrival_sequence: string[];
+  areas: AreaWhereWhenItem[];
+}
+
+export interface ResourceBedMetric {
+  capacity: number;
+  peak_demand: number;
+  peak_day: number;
+  saturation_pct: number;
+  days_over_capacity: number;
+  unserved_patients: number;
+}
+
+export interface HealthSystemResponse {
+  job_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  acute_general_beds: ResourceBedMetric;
+  icu_ventilated_beds: ResourceBedMetric;
+  total_overflow_deaths: number;
+  daily_trajectory: {
+    days: number[];
+    acute_demand: number[];
+    icu_demand: number[];
+    acute_capacity: number;
+    icu_capacity: number;
+    unserved_acute: number[];
+    unserved_icu: number[];
+  };
+  confidence_intervals?: Record<string, any> | null;
+}
+
+export interface MeasureDeltas {
+  lives_saved: number;
+  infections_averted: number;
+  attack_rate_reduction_pct: number;
+  peak_hospital_beds_saved: number;
+  peak_icu_beds_saved: number;
+  days_in_overflow_averted: number;
+}
+
+export interface MeasuresResponse {
+  job_id: string;
+  scenario_id: string;
+  baseline_scenario_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  has_counterfactual: boolean;
+  deltas: MeasureDeltas;
+  marginal_resource_value: Array<{
+    resource: string;
+    unit: string;
+    impact: string;
+  }>;
+}
+
+export interface EquityItem {
+  category: string;
+  population: number;
+  infected_count: number;
+  attack_rate: number;
+  hospitalized_count: number;
+  hospitalization_rate: number;
+  mortality_count: number;
+  mortality_rate: number;
+  disparity_ratio: number;
+}
+
+export interface EquityResponse {
+  job_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  age_equity: EquityItem[];
+  income_equity: EquityItem[];
+  area_equity: EquityItem[];
+  highest_risk_group: string;
+  lowest_risk_group: string;
+}
+
+export interface ShowcaseResidentItem {
+  agent_id: number;
+  age: number;
+  sex: string;
+  role: string;
+  area_id: string;
+  current_state: string;
+  narrative_bio: string;
+  key_decision: string;
+  story_summary: string;
+}
+
+export interface WhyResponse {
+  job_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  behavior_trajectories: {
+    days: number[];
+    mean_compliance: number[];
+    masking_rate: number[];
+    isolation_rate: number[];
+    work_avoidance_rate: number[];
+    mean_trust: number[];
+  };
+  rumor_trajectories: {
+    rumors: Record<string, number[]>;
+    peak_rumor_belief: number;
+    most_believed_rumor: string;
+  };
+  fatigue_metric: {
+    initial_compliance: number;
+    final_compliance: number;
+    fatigue_decay_pct: number;
+    fatigue_onset_day: number;
+  };
+  showcase_residents: ShowcaseResidentItem[];
+}
+
+export interface HowSureResponse {
+  job_id: string;
+  single_run: boolean;
+  replicate_count: number;
+  trust_tier: string;
+  validation_status: string;
+  uncertainty_drivers: Array<{
+    name: string;
+    parameter: string;
+    importance: string;
+    explanation: string;
+  }>;
+  assumptions: string[];
+  decision_source_breakdown: Record<string, number>;
+  validation_card_url: string;
+  failed_targets?: Array<{
+    target: string;
+    status: string;
+    reason: string;
+    details?: any;
+  }>;
+  fresh_dataset_guidance?: string;
+}
+
+export interface InsightsOverviewResponse {
+  job_id: string;
+  scenario_id: string;
+  scale_agents: number;
+  total_days: number;
+  single_run: boolean;
+  replicate_count: number;
+  where_when: WhereWhenResponse;
+  health_system: HealthSystemResponse;
+  measures: MeasuresResponse;
+  equity: EquityResponse;
+  why: WhyResponse;
+  how_sure: HowSureResponse;
 }

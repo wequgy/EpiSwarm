@@ -9,6 +9,7 @@ import {
   Layers,
   Sparkles,
   Command,
+  Users,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -32,6 +33,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     { to: '/case-file', label: 'Case File', icon: FileText, desc: 'Intake & Boundaries' },
     { to: '/simulate', label: 'Simulate', icon: Play, desc: 'Live Canvas Stage' },
     { to: '/insights', label: 'Insights', icon: BarChart3, desc: 'Outcomes & Advisor' },
+    { to: '/agents', label: 'Agents', icon: Users, desc: 'Population & Resident Dossiers' },
   ];
 
   return (

@@ -59,10 +59,14 @@ class TrustService:
                 content = f.read()
 
             status = "UNCALIBRATED"
-            if "PARTIALLY_VALIDATED" in content:
+            if "UNVALIDATED" in content:
+                status = "UNVALIDATED"
+            elif "PARTIALLY_VALIDATED" in content:
                 status = "PARTIALLY_VALIDATED"
-            elif "VALIDATED" in content and "UNCALIBRATED" not in content:
+            elif ("**VALIDATED**" in content or "status: VALIDATED" in content or "Status**: **VALIDATED" in content) and "UN" not in content and "PARTIAL" not in content:
                 status = "VALIDATED"
+            elif "COMPROMISED" in content:
+                status = "COMPROMISED"
 
             # Count rows in assumptions table if present
             assumptions_count = content.count("Class C (Assumed)")

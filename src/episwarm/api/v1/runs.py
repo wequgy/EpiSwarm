@@ -11,6 +11,7 @@ from episwarm.service.models import (
     JobListResponse,
     JobRecord,
     JobStatus,
+    RunCard,
     RunCreateRequest,
     RunSummary,
     SpatialOutput,
@@ -103,6 +104,34 @@ def get_run_summary(run_id: str, response: Response) -> RunSummary:
     if job.is_mock:
         response.headers["X-EpiSwarm-Mock"] = "true"
     return summary
+
+
+@router.get("/{run_id}/card", response_model=RunCard)
+def get_run_card(run_id: str, response: Response) -> RunCard:
+    """Retrieve execution provenance and behavioral audit Run Card."""
+    job = job_manager.get_job(run_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Simulation run '{run_id}' not found.")
+
+    card = job_manager.get_card(run_id)
+    if not card:
+        summary = job_manager.get_summary(run_id)
+        if summary and summary.run_card:
+            card = summary.run_card
+        else:
+            card = RunCard(
+                run_id=run_id,
+                requested_mode=job.request.behavior_mode,
+                active_backend="rule",
+                decision_counts={"rule": 0},
+                allow_degrade=job.request.allow_degrade,
+                replicate_count=job.request.n_replicates,
+                trust_tier="Tier 3: Uncalibrated",
+            )
+
+    if job.is_mock:
+        response.headers["X-EpiSwarm-Mock"] = "true"
+    return card
 
 
 @router.get("/{run_id}/timeseries", response_model=TimeSeriesData)

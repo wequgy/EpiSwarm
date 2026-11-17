@@ -50,8 +50,12 @@ app.include_router(api_v1_router)
 
 from episwarm.api.v2.live import router as api_v2_router
 from episwarm.api.v2.case_files import router as case_files_router
+from episwarm.api.v2.agents import router as agents_router
+from episwarm.api.v2.insights import router as insights_router
 app.include_router(api_v2_router, prefix="/api")
 app.include_router(case_files_router, prefix="/api/v2")
+app.include_router(agents_router, prefix="/api")
+app.include_router(insights_router, prefix="/api")
 
 
 class SimulationRequest(BaseModel):

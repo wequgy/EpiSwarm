@@ -6,15 +6,17 @@ with zero output tokens, calibrated probabilities, prompt-hash caching, and offl
 
 from __future__ import annotations
 
+import hashlib
 import json
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 import numpy as np
 
 from episwarm.packs.behavior import DecisionQuestion
 from episwarm.behavior.buckets import AgentBucket, SituationBucket
 from episwarm.behavior.cache import DecisionCache
 from episwarm.behavior.policy_base import DecisionPolicy
-from episwarm.ai.gemini_decision import GeminiDecisionClient
+from episwarm.ai.gemini_decision import GeminiDecisionClient, log_decision_to_disk, sample_action
 
 
 class GeminiDecisionPolicy(DecisionPolicy):
@@ -25,9 +27,18 @@ class GeminiDecisionPolicy(DecisionPolicy):
         api_key: Optional[str] = None,
         cache: Optional[DecisionCache] = None,
         model: str = "gemini-decision-1",
+        allow_degrade: bool = False,
+        budget_cap_usd: Optional[float] = None,
     ):
         super().__init__(cache=cache)
-        self.client = GeminiDecisionClient(api_key=api_key, model=model)
+        self.allow_degrade = allow_degrade
+        self.budget_cap_usd = budget_cap_usd
+        self.client = GeminiDecisionClient(
+            api_key=api_key,
+            model=model,
+            allow_degrade=allow_degrade,
+            budget_cap_usd=budget_cap_usd,
+        )
         self.model_name = model
 
     def decide(
@@ -81,6 +92,12 @@ class GeminiDecisionPolicy(DecisionPolicy):
             total = sum(probs.values())
             probs = {k: v / total for k, v in probs.items()}
         else:
+            if not self.allow_degrade:
+                raise RuntimeError(
+                    f"Gemini Decision backend failed to produce live probability distribution "
+                    f"for question '{question.id}' and allow_degrade is False. "
+                    f"Result fallback status: {getattr(result, 'fallback', None)}."
+                )
             self.fallback_count += 1
             # Calibrated behavioral prior based on situation threat and age
             probs = self._calibrated_fallback_probs(question, situation, bucket)
@@ -120,3 +137,98 @@ class GeminiDecisionPolicy(DecisionPolicy):
         if total > 0:
             return {k: v / total for k, v in probs.items()}
         return {opt: 1.0 / n_opts for opt in opt_names}
+
+    def decide_individual_batch(
+        self,
+        day: int,
+        questions: List[DecisionQuestion],
+        agent_contexts: List[Dict[str, Any]],
+        shared_situation: str,
+        job_id: Optional[str] = None,
+        storage_dir: Optional[Union[str, Path]] = None,
+        rng: Optional[np.random.Generator] = None,
+    ) -> Dict[int, Dict[str, str]]:
+        """Batch evaluate decisions for triggered agents using individual context and Gemini Decision 1."""
+        results: Dict[int, Dict[str, str]] = {}
+        pending_questions: Dict[str, Dict[str, Any]] = {}
+        lookup_map: Dict[str, Tuple[int, DecisionQuestion, str, Dict[str, Any]]] = {}
+
+        records_to_log: List[Dict[str, Any]] = []
+
+        for ctx in agent_contexts:
+            ag_id = ctx["agent_id"]
+            results[ag_id] = {}
+            for q in questions:
+                opt_names = [opt if isinstance(opt, str) else getattr(opt, "name", str(opt)) for opt in q.options]
+                ctx_hash = hashlib.sha256(
+                    f"{ctx['persona']}_{ctx['memory']}_{shared_situation}_{q.id}".encode("utf-8")
+                ).hexdigest()[:16]
+
+                # Check cache
+                cached = self.cache.get(self.model_name, q.id, ctx_hash, str(ag_id))
+                if cached is not None:
+                    action = sample_action(cached, rng)
+                    results[ag_id][q.id] = action
+                    if storage_dir:
+                        records_to_log.append({
+                            "agent_id": ag_id,
+                            "day": day,
+                            "trigger": ctx.get("trigger", "unspecified"),
+                            "question": q.id,
+                            "context_hash": ctx_hash,
+                            "option_probabilities": cached,
+                            "sampled_action": action,
+                            "backend": f"cache:{self.model_name}",
+                        })
+                else:
+                    qid = f"ag_{ag_id}_{q.id}_{ctx_hash}"
+                    pending_questions[qid] = {
+                        "type": "choice",
+                        "instructions": (
+                            f"{ctx['persona']}\n"
+                            f"Recent Events: {ctx['memory']}\n"
+                            f"Decision Required: {q.plain_instructions}"
+                        ),
+                        "options": opt_names,
+                    }
+                    lookup_map[qid] = (ag_id, q, ctx_hash, ctx)
+
+        if pending_questions:
+            api_results = self.client.make_decisions(
+                input_context=shared_situation,
+                questions=pending_questions,
+            )
+            for qid, res in api_results.items():
+                if qid not in lookup_map:
+                    continue
+                ag_id, q, ctx_hash, ctx = lookup_map[qid]
+                opt_names = [opt if isinstance(opt, str) else getattr(opt, "name", str(opt)) for opt in q.options]
+
+                if res and res.probabilities:
+                    probs = {opt: float(res.probabilities.get(opt, 1e-4)) for opt in opt_names}
+                    total = sum(probs.values())
+                    probs = {k: v / total for k, v in probs.items()}
+                else:
+                    probs = {opt: 1.0 / len(opt_names) for opt in opt_names}
+
+                self.cache.put(self.model_name, q.id, ctx_hash, str(ag_id), probs)
+                action = sample_action(probs, rng)
+                results[ag_id][q.id] = action
+
+                if storage_dir:
+                    records_to_log.append({
+                        "agent_id": ag_id,
+                        "day": day,
+                        "trigger": ctx.get("trigger", "unspecified"),
+                        "question": q.id,
+                        "context_hash": ctx_hash,
+                        "option_probabilities": probs,
+                        "sampled_action": action,
+                        "backend": res.provenance if res else self.model_name,
+                    })
+
+        if storage_dir and records_to_log:
+            from episwarm.ai.gemini_decision import log_decisions_batch_to_disk
+            log_decisions_batch_to_disk(storage_dir, day, records_to_log)
+
+        return results

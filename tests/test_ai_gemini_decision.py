@@ -27,7 +27,7 @@ from episwarm.advisor.critic import PolicyCritic
 
 
 def test_gemini_decision_offline_fallback(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     questions = {
         "q1": {"type": "choice", "options": ["adopt_masks", "no_masks"]},
         "q2": {"type": "noul", "min": 0.0, "max": 1.0},
@@ -45,7 +45,7 @@ def test_gemini_decision_offline_fallback(tmp_path):
 
 
 def test_evaluate_teacher_bucket_decisions(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     sit_text = "Severe outbreak, hospital ICU capacity at 85% with statutory mandates."
     buckets = {
         "b1": "Age 65+, symptomatic with comorbidity, high local risk",
@@ -59,7 +59,7 @@ def test_evaluate_teacher_bucket_decisions(tmp_path):
 
 
 def test_map_import_columns(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     cols = ["age_years", "area_code", "household_idx"]
     samples = [{"age_years": 45, "area_code": "E09000001", "household_idx": 102}]
     mapping = map_import_columns(cols, samples, client=client)
@@ -71,7 +71,7 @@ def test_map_import_columns(tmp_path):
 
 
 def test_verify_ledger_parameter_claim(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     res = verify_ledger_parameter_claim(
         source_excerpt="Imperial College COVID-19 Report 9 estimated R0 to be 2.4 (95% CI: 2.2-2.6).",
         parameter_name="r0",
@@ -86,7 +86,7 @@ def test_verify_ledger_parameter_claim(tmp_path):
 
 
 def test_triage_scenario_measures(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     measures = [
         "Close all primary and secondary schools for 14 days",
         "Mandatory face masks in public retail and transit",
@@ -101,7 +101,7 @@ def test_triage_scenario_measures(tmp_path):
 
 
 def test_check_report_numerical_claims(tmp_path):
-    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache")
+    client = GeminiDecisionClient(api_key=None, cache_dir=tmp_path / "decision_cache", allow_degrade=True)
     sentences = [
         "Spearman rank correlation rho achieved 0.162.",
         "ICU peak ratio was 7.95."

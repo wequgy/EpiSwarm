@@ -27,11 +27,23 @@ export const Runs: React.FC = () => {
   const [diseaseId, setDiseaseId] = useState('respiratory_generic');
   const [scenarioId, setScenarioId] = useState('targeted_containment');
   const [scaleAgents, setScaleAgents] = useState(3000);
-  const [behaviorMode, setBehaviorMode] = useState<'none' | 'rule' | 'llm'>('rule');
+  const [behaviorMode, setBehaviorMode] = useState<'none' | 'rule' | 'student' | 'decision_model' | 'full_agent' | 'llm'>('rule');
+  const [allowDegrade, setAllowDegrade] = useState(false);
   const [nReplicates, setNReplicates] = useState(3);
   const [horizonDays, setHorizonDays] = useState(60);
   const [useMock, setUseMock] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const { data: resourceEstimate } = useQuery({
+    queryKey: ['resourceEstimate', scaleAgents, horizonDays, behaviorMode, nReplicates],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/v2/runs/estimate?scale_agents=${scaleAgents}&horizon_days=${horizonDays}&behavior_mode=${behaviorMode}&n_replicates=${nReplicates}`
+      );
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
 
   const launchMutation = useMutation({
     mutationFn: (req: RunCreateRequest) => api.launchRun(req),
@@ -64,6 +76,7 @@ export const Runs: React.FC = () => {
       n_replicates: nReplicates,
       horizon_days: horizonDays,
       use_mock: useMock,
+      allow_degrade: allowDegrade,
     });
   };
 
@@ -211,25 +224,54 @@ export const Runs: React.FC = () => {
                 onChange={(e) => setBehaviorMode(e.target.value as any)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium"
               >
-                <option value="none">none (Unmitigated Baseline)</option>
-                <option value="rule">rule (Psychographic Rules)</option>
-                <option value="llm">
-                  llm ({localBackend?.status === 'available' ? `Local Model: ${localBackend.active_model || 'Ollama'}` : 'Local LLM / AI Decision Agent'})
-                </option>
+                <option value="none">L0: none (Unmitigated Baseline)</option>
+                <option value="rule">L1: rule (Psychographic Rules)</option>
+                <option value="student">L2: student (CoMix Empirical Regression)</option>
+                <option value="decision_model">L3: decision_model (Gemini Decision 1)</option>
+                <option value="full_agent">L4: full_agent (Deep Narrative Reflections)</option>
               </select>
-              {localBackend?.status === 'available' ? (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-600 font-medium">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>Local Model Detected: <strong>{localBackend.active_model}</strong> (localhost:11434)</span>
-                </div>
-              ) : (
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
-                  <span>Local LLM: not detected on localhost:11434</span>
-                </div>
-              )}
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="allowDegradeRuns"
+                  checked={allowDegrade}
+                  onChange={(e) => setAllowDegrade(e.target.checked)}
+                  className="rounded text-blue-600 focus:ring-blue-500 h-3.5 w-3.5"
+                />
+                <label htmlFor="allowDegradeRuns" className="text-[11px] text-slate-600 cursor-pointer">
+                  Allow fallback to Rule if preferred backend unavailable
+                </label>
+              </div>
             </div>
           </div>
+
+          {/* Pre-Launch Resource & Cost Breakdown */}
+          {resourceEstimate && (
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs text-slate-700">
+              <div className="flex justify-between font-semibold text-slate-900 border-b border-slate-200/60 pb-1.5">
+                <span>Pre-Launch Computational & Cost Estimate</span>
+                <span className="font-mono text-blue-600 font-bold">{resourceEstimate.stability_status}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Est. Memory:</span>
+                  <span className="font-semibold">{resourceEstimate.estimated_memory_mb} MB</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Est. Wall Time:</span>
+                  <span className="font-semibold">{resourceEstimate.estimated_wallclock_seconds}s</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Est. Decision Queries:</span>
+                  <span className="font-semibold text-purple-700">{resourceEstimate.estimated_decision_queries?.toLocaleString()} queries</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block text-[10px]">Est. API Cost ($0.10/1M):</span>
+                  <span className="font-semibold text-emerald-700">${resourceEstimate.estimated_cost_usd?.toFixed(4)} USD</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="pt-4 flex items-center justify-between border-t border-slate-100">
             <span className="text-xs text-slate-500">

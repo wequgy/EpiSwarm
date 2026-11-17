@@ -122,13 +122,15 @@ export const CaseFile: React.FC = () => {
   const handleLaunchSimulation = async () => {
     setIsLaunching(true);
     try {
+      const targetRegion = selectedCaseId === 'case_london_wave1' ? 'london_wave1' : 'example_synthetic';
       const job = await api.launchRun({
-        region_id: 'example_synthetic',
+        region_id: targetRegion,
         disease_id: 'respiratory_generic',
         scenario_id: 'targeted_containment',
         scale_agents: formData.agentCount || 50000,
         horizon_days: formData.horizonDays || 90,
         behavior_mode: 'rule',
+        allow_degrade: false,
         n_replicates: formData.replicates || 1,
         use_mock: false,
       });

@@ -1,5 +1,5 @@
 {
-  "status": "PARTIALLY_VALIDATED",
+  "status": "UNVALIDATED",
   "region": "Greater London Reference Pack (regions/reference_london)",
   "calibration_window": "Wave 1 (March 1 - May 31, 2020)",
   "calibrated_parameters": {
@@ -17,7 +17,7 @@
     "generation_time_days": 4.0,
     "delay_parameter": 5.34
   },
-  "targets_passed": "2/4",
+  "targets_passed": "0/2",
   "targets": {
     "registered_deaths": {
       "passed": true,
@@ -25,7 +25,8 @@
       "peak_ratio": 1.0,
       "cumulative_error": "0.37%",
       "status": "IN-SAMPLE",
-      "in_sample": true
+      "in_sample": true,
+      "window": "Wave 1 (March 1 - May 31, 2020)"
     },
     "healthcare_overflow": {
       "passed": true,
@@ -37,14 +38,17 @@
       "overflow_days_error": 6,
       "thresholds": "peak ratio in [0.75, 1.25], overflow error <= 7 days",
       "method": "agent_simulator_30_seeds_50000_agents_calibrated_h_icu",
-      "status": "PASS"
+      "status": "IN-SAMPLE",
+      "in_sample": true,
+      "window": "Wave 1 (March 1 - May 31, 2020)"
     },
     "held_out_wave2": {
       "passed": false,
       "status": "COMPROMISED",
       "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
       "held_out_window": "London_Wave2_2020-09-01_to_2020-11-30",
-      "external_dataset_required": true
+      "external_dataset_required": true,
+      "in_sample": false
     },
     "held_out_wave3": {
       "passed": false,
@@ -55,18 +59,22 @@
       "peak_ratio": 0.295,
       "peak_day_error": "33 days",
       "cumulative_error": "93.0%",
-      "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days"
+      "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days",
+      "in_sample": false,
+      "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%"
     },
     "spatial_arrival_ordering": {
       "passed": true,
       "spearman_rho": 0.814,
       "threshold": ">= 0.60",
       "method": "agent_simulator_30_seeds_50000_agents_multiseed",
-      "status": "PASS"
+      "status": "IN-SAMPLE",
+      "in_sample": true,
+      "window": "Wave 1 (March 1 - May 31, 2020)"
     }
   },
   "ledger_authenticated": true,
-  "generated_at": "2026-11-15T17:35:13.624342+00:00",
+  "generated_at": "2026-11-17T15:25:40.892143+00:00",
   "assumptions": {
     "London Baseline ICU Capacity": {
       "value": "800 beds",
@@ -111,5 +119,61 @@
       "spatial_spearman_rho": 0.763
     },
     "status": "CONVERGED"
-  }
+  },
+  "parameter_provenance": {
+    "R0_posterior_mean": {
+      "window": "Wave 1",
+      "source_target": "registered_deaths"
+    },
+    "I0_initial_seeds": {
+      "window": "Wave 1",
+      "source_target": "registered_deaths"
+    },
+    "kappa_npi_reduction": {
+      "window": "Wave 1",
+      "source_target": "registered_deaths"
+    },
+    "calibrated_h_icu": {
+      "window": "Wave 1",
+      "source_target": "healthcare_overflow"
+    },
+    "multi_borough_importation_seeding": {
+      "window": "Wave 1",
+      "source_target": "spatial_arrival_ordering"
+    }
+  },
+  "failed_targets": [
+    {
+      "target": "held_out_wave2",
+      "status": "COMPROMISED",
+      "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
+      "details": {
+        "passed": false,
+        "status": "COMPROMISED",
+        "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
+        "held_out_window": "London_Wave2_2020-09-01_to_2020-11-30",
+        "external_dataset_required": true,
+        "in_sample": false
+      }
+    },
+    {
+      "target": "held_out_wave3",
+      "status": "FAIL",
+      "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%",
+      "details": {
+        "passed": false,
+        "status": "FAIL",
+        "held_out_window": "London_Wave3_2020-12-01_to_2021-02-28",
+        "observed_peak_beds": 1220.0,
+        "simulated_peak_beds": 360.1,
+        "peak_ratio": 0.295,
+        "peak_day_error": "33 days",
+        "cumulative_error": "93.0%",
+        "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days",
+        "in_sample": false,
+        "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%"
+      }
+    }
+  ],
+  "fresh_dataset_guidance": "To establish genuine empirical validation without data snooping or overfitting: Do not re-tune on Wave 3. Obtain an external UKHSA / NHS surveillance dataset from an unobserved region outside this repository (e.g. Greater Manchester Wave 1 or Birmingham & West Midlands Wave 1) and evaluate via HeldOutEvaluationGate."
 }

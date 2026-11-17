@@ -130,6 +130,17 @@ export const Compare: React.FC = () => {
             <TrustBadge status={res.validation_status} size="sm" />
           </div>
 
+          {res.validation_status === 'UNVALIDATED' && (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900 flex items-center justify-between gap-3 font-medium">
+              <span>
+                <strong>Validation Notice: UNVALIDATED</strong>. Counterfactual comparative deltas reflect model dynamics calibrated in-sample on Wave 1. Out-of-sample evaluations failed.
+              </span>
+              <a href="/validation" className="text-rose-700 hover:text-rose-900 font-bold underline shrink-0">
+                Validation Card &rarr;
+              </a>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {/* Delta Attack Rate */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-1">

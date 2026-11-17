@@ -49,7 +49,7 @@ def test_s1_bitwise_determinism_pause_resume():
     assert np.isclose(res_full.attack_rate, res_resumed.attack_rate, atol=1e-7)
 
 
-def test_s1_live_run_step_and_frames():
+def test_s1_live_run_step_and_frames(tmp_path):
     """Verify LiveRun session advances step-by-step and emits compliant LiveDayFrames."""
     pop = build_synthetic_population("regions/example_synthetic", scale_agents=2000, random_seed=42)
     with open("diseases/respiratory_generic.yaml", "r", encoding="utf-8") as f:
@@ -62,6 +62,7 @@ def test_s1_live_run_step_and_frames():
         pop=pop,
         disease_pack=d_pack,
         scenario_pack=s_pack,
+        storage_dir=tmp_path / "runs",
     )
 
     # Step 5 days
@@ -80,7 +81,7 @@ def test_s1_live_run_step_and_frames():
     assert live_run.current_day == 9
 
 
-def test_s1_live_intervention_injection():
+def test_s1_live_intervention_injection(tmp_path):
     """Verify runtime injection of a non-pharmaceutical intervention alters future timeline."""
     pop = build_synthetic_population("regions/example_synthetic", scale_agents=2000, random_seed=42)
     with open("diseases/respiratory_generic.yaml", "r", encoding="utf-8") as f:
@@ -93,6 +94,7 @@ def test_s1_live_intervention_injection():
         pop=pop,
         disease_pack=d_pack,
         scenario_pack=s_pack,
+        storage_dir=tmp_path / "runs",
     )
 
     live_run.step(10)
@@ -116,7 +118,7 @@ def test_s1_live_intervention_injection():
     assert "curfew" in frames[-1].active_measures
 
 
-def test_s1_branching_correctness():
+def test_s1_branching_correctness(tmp_path):
     """Verify branching a run from a checkpoint forks an independent simulation."""
     pop = build_synthetic_population("regions/example_synthetic", scale_agents=2000, random_seed=42)
     with open("diseases/respiratory_generic.yaml", "r", encoding="utf-8") as f:
@@ -129,6 +131,7 @@ def test_s1_branching_correctness():
         pop=pop,
         disease_pack=d_pack,
         scenario_pack=s_pack,
+        storage_dir=tmp_path / "runs",
     )
     parent_run.step(12)
     assert parent_run.current_day == 11

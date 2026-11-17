@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { CaseFile } from './pages/CaseFile';
 import { SimulateStage } from './pages/SimulateStage';
 import { Insights } from './pages/Insights';
+import { AgentExplorer } from './pages/AgentExplorer';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +28,8 @@ export const App: React.FC = () => {
             <Route path="case-file" element={<CaseFile />} />
             <Route path="simulate" element={<SimulateStage />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="agents" element={<AgentExplorer />} />
+            <Route path="runs/:runId/agents" element={<AgentExplorer />} />
 
             {/* Seamless Legacy Parity Aliases */}
             <Route path="runs" element={<Navigate to="/simulate" replace />} />

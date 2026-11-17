@@ -15,6 +15,24 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
     lg: 'px-3 py-1.5 text-sm',
   }[size];
 
+  if (norm.includes('UNVALIDATED')) {
+    return (
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-rose-100 text-rose-800 border border-rose-300 ${sizeClasses}`}>
+        <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
+        UNVALIDATED
+      </span>
+    );
+  }
+
+  if (norm.includes('COMPROMISED')) {
+    return (
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-purple-100 text-purple-800 border border-purple-300 ${sizeClasses}`}>
+        <ShieldAlert className="w-3.5 h-3.5 text-purple-600" />
+        COMPROMISED
+      </span>
+    );
+  }
+
   if (norm.includes('VALIDATED') && !norm.includes('PARTIAL') && !norm.includes('UN')) {
     return (
       <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 ${sizeClasses}`}>
@@ -43,8 +61,8 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
   }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-rose-100 text-rose-800 border border-rose-300 ${sizeClasses}`}>
-      <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-slate-100 text-slate-800 border border-slate-300 ${sizeClasses}`}>
+      <ShieldAlert className="w-3.5 h-3.5 text-slate-600" />
       UNCALIBRATED
     </span>
   );

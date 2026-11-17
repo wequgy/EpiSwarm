@@ -198,7 +198,7 @@ def scan_report_card_discrepancies(root_dir: Path, include_quarantine: bool = Fa
             if not include_quarantine and "quarantine" in md_file.parts:
                 continue
             content = md_file.read_text(encoding="utf-8")
-            if card_status == "UNCALIBRATED":
+            if card_status in ("UNCALIBRATED", "UNVALIDATED"):
                 if "PARTIALLY_VALIDATED" in content or "status: VALIDATED" in content:
                     violations.append(IntegrityViolation(
                         category="X4_FALSE_VALIDATION_STATUS",
@@ -414,6 +414,119 @@ def scan_softened_threshold_claims(root_dir: Path, include_quarantine: bool = Fa
     return violations
 
 
+def scan_fixed_multiplier_intervals(root_dir: Path, include_quarantine: bool = False) -> List[IntegrityViolation]:
+    """Scan active service and UI code for fabricated confidence intervals using fixed multipliers."""
+    violations = []
+    target_dirs = [
+        root_dir / "src" / "episwarm" / "service",
+        root_dir / "src" / "episwarm" / "engine",
+        root_dir / "web" / "src" / "pages",
+    ]
+    mult_pattern = re.compile(r"(\*\s*0\.(85|9|95)|\*\s*1\.(05|1|15|2))\b")
+    ci_context = re.compile(r"(ci_lower|ci_upper|ciLower|ciUpper|MetricBounds|confidence)", re.IGNORECASE)
+
+    for t_dir in target_dirs:
+        if not t_dir.exists():
+            continue
+        for f_path in t_dir.rglob("*.*"):
+            if f_path.suffix not in (".py", ".ts", ".tsx", ".js"):
+                continue
+            if not include_quarantine and "quarantine" in f_path.parts:
+                continue
+            try:
+                lines = f_path.read_text(encoding="utf-8").splitlines()
+                for idx, line in enumerate(lines, 1):
+                    if mult_pattern.search(line) and ci_context.search(line):
+                        violations.append(IntegrityViolation(
+                            category="T6_FIXED_MULTIPLIER_UNCERTAINTY",
+                            file_path=str(f_path.relative_to(root_dir)),
+                            message=f"Fabricated confidence interval using fixed multiplier at line {idx}: `{line.strip()}`",
+                            line_no=idx
+                        ))
+            except Exception:
+                pass
+    return violations
+
+
+def scan_hardcoded_job_ids(root_dir: Path, include_quarantine: bool = False) -> List[IntegrityViolation]:
+    """Scan codebase for hardcoded job identifiers (e.g. job_4cd06fe860e6)."""
+    violations = []
+    target_dirs = [
+        root_dir / "src",
+        root_dir / "web" / "src",
+    ]
+    job_id_pattern = re.compile(r"\bjob_[0-9a-f]{12}\b")
+
+    for t_dir in target_dirs:
+        if not t_dir.exists():
+            continue
+        for f_path in t_dir.rglob("*.*"):
+            if f_path.suffix not in (".py", ".ts", ".tsx", ".js", ".json"):
+                continue
+            # Exclude test files
+            if "test" in f_path.name.lower() or "tests" in f_path.parts:
+                continue
+            if not include_quarantine and "quarantine" in f_path.parts:
+                continue
+            try:
+                lines = f_path.read_text(encoding="utf-8").splitlines()
+                for idx, line in enumerate(lines, 1):
+                    match = job_id_pattern.search(line)
+                    if match:
+                        violations.append(IntegrityViolation(
+                            category="T5_HARDCODED_JOB_ID",
+                            file_path=str(f_path.relative_to(root_dir)),
+                            message=f"Hardcoded simulation job ID `{match.group(0)}` at line {idx}: `{line.strip()}`",
+                            line_no=idx
+                        ))
+            except Exception:
+                pass
+    return violations
+
+
+def scan_silent_fallbacks(root_dir: Path, include_quarantine: bool = False) -> List[IntegrityViolation]:
+    """Scan behavior policies for silent fallbacks to RulePolicy without allow_degrade checks."""
+    violations = []
+    behavior_dir = root_dir / "src" / "episwarm" / "behavior"
+    if behavior_dir.exists():
+        for py_file in behavior_dir.glob("*.py"):
+            if not include_quarantine and "quarantine" in py_file.parts:
+                continue
+            try:
+                content = py_file.read_text(encoding="utf-8")
+                # Look for modules returning RulePolicy without allow_degrade
+                if "return RulePolicy" in content and "allow_degrade" not in content and py_file.name != "policy_rules.py":
+                    violations.append(IntegrityViolation(
+                        category="T1_SILENT_FALLBACK",
+                        file_path=str(py_file.relative_to(root_dir)),
+                        message="Module returns RulePolicy as fallback without checking allow_degrade flag."
+                    ))
+            except Exception:
+                pass
+    return violations
+
+
+def scan_production_mocks(root_dir: Path, include_quarantine: bool = False) -> List[IntegrityViolation]:
+    """Scan production API modules for direct imports of mock fixtures."""
+    violations = []
+    api_dir = root_dir / "src" / "episwarm" / "api"
+    if api_dir.exists():
+        for py_file in api_dir.rglob("*.py"):
+            try:
+                lines = py_file.read_text(encoding="utf-8").splitlines()
+                for idx, line in enumerate(lines, 1):
+                    if "episwarm.mocks" in line and not py_file.name.startswith("test_"):
+                        violations.append(IntegrityViolation(
+                            category="T4_PRODUCTION_MOCK_IMPORT",
+                            file_path=str(py_file.relative_to(root_dir)),
+                            message=f"Production API module imports mock fixture at line {idx}: `{line.strip()}`",
+                            line_no=idx
+                        ))
+            except Exception:
+                pass
+    return violations
+
+
 def run_full_scan(root_dir: Path, include_quarantine: bool = False) -> List[IntegrityViolation]:
     all_violations = []
     all_violations.extend(scan_unverified_real_status(root_dir, include_quarantine=include_quarantine))
@@ -424,6 +537,10 @@ def run_full_scan(root_dir: Path, include_quarantine: bool = False) -> List[Inte
     all_violations.extend(scan_hardcoded_winner_ablation(root_dir, include_quarantine=include_quarantine))
     all_violations.extend(scan_hardcoded_scale_agents(root_dir, include_quarantine=include_quarantine))
     all_violations.extend(scan_softened_threshold_claims(root_dir, include_quarantine=include_quarantine))
+    all_violations.extend(scan_fixed_multiplier_intervals(root_dir, include_quarantine=include_quarantine))
+    all_violations.extend(scan_hardcoded_job_ids(root_dir, include_quarantine=include_quarantine))
+    all_violations.extend(scan_silent_fallbacks(root_dir, include_quarantine=include_quarantine))
+    all_violations.extend(scan_production_mocks(root_dir, include_quarantine=include_quarantine))
     return all_violations
 
 

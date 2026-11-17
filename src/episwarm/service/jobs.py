@@ -15,6 +15,7 @@ from episwarm.service.models import (
     JobListResponse,
     JobRecord,
     JobStatus,
+    RunCard,
     RunCreateRequest,
     RunSummary,
     TimeSeriesData,
@@ -305,6 +306,13 @@ class JobManager:
     def _row_to_record(self, row: sqlite3.Row) -> JobRecord:
         req_data = json.loads(row["request_json"])
         summary_data = json.loads(row["results_summary_json"]) if row["results_summary_json"] else None
+        run_card = None
+        if summary_data and isinstance(summary_data, dict) and summary_data.get("run_card"):
+            try:
+                run_card = RunCard.model_validate(summary_data["run_card"])
+            except Exception:
+                run_card = None
+
         return JobRecord(
             job_id=row["job_id"],
             status=JobStatus(row["status"]),
@@ -318,6 +326,7 @@ class JobManager:
             error=row["error"],
             results_summary=summary_data,
             is_mock=bool(row["is_mock"]),
+            run_card=run_card,
         )
 
     def get_summary(self, job_id: str) -> Optional[RunSummary]:
@@ -327,6 +336,12 @@ class JobManager:
             if not row or not row["results_summary_json"]:
                 return None
             return RunSummary.model_validate_json(row["results_summary_json"])
+
+    def get_card(self, job_id: str) -> Optional[RunCard]:
+        summary = self.get_summary(job_id)
+        if summary and summary.run_card:
+            return summary.run_card
+        return None
 
     def get_timeseries(self, job_id: str) -> Optional[TimeSeriesData]:
         with self._get_connection() as conn:

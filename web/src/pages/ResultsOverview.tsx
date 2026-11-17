@@ -191,6 +191,21 @@ export const ResultsOverview: React.FC = () => {
         </div>
       )}
 
+      {/* Honest Validation Notice */}
+      {summary?.validation_status === 'UNVALIDATED' && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs text-rose-900 flex flex-wrap items-center justify-between gap-3 font-medium">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-rose-600 flex-shrink-0" />
+            <span>
+              <strong>Empirical Validation Status: UNVALIDATED</strong>. Model parameters were fitted in-sample on Wave 1. Out-of-sample evaluation failed on Wave 3; Wave 2 is compromised.
+            </span>
+          </div>
+          <Link to="/validation" className="text-rose-700 hover:text-rose-900 font-bold underline shrink-0">
+            Validation Card & Instructions &rarr;
+          </Link>
+        </div>
+      )}
+
       {/* Metric Cards with 95% Confidence Bounds */}
       {metrics && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -201,7 +216,9 @@ export const ResultsOverview: React.FC = () => {
               {(metrics.attack_rate.mean * 100).toFixed(1)}%
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              95% CI: [{(metrics.attack_rate.ci_lower * 100).toFixed(1)}%, {(metrics.attack_rate.ci_upper * 100).toFixed(1)}%]
+              {metrics.attack_rate.ci_lower != null && metrics.attack_rate.ci_upper != null
+                ? `95% CI: [${(metrics.attack_rate.ci_lower * 100).toFixed(1)}%, ${(metrics.attack_rate.ci_upper * 100).toFixed(1)}%]`
+                : `Single run (n = ${summary?.n_replicates || job?.request?.n_replicates || 1})`}
             </div>
           </div>
 
@@ -212,7 +229,9 @@ export const ResultsOverview: React.FC = () => {
               Day {Math.round(metrics.peak_day.mean)}
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              95% CI: [{Math.round(metrics.peak_day.ci_lower)}, {Math.round(metrics.peak_day.ci_upper)}]
+              {metrics.peak_day.ci_lower != null && metrics.peak_day.ci_upper != null
+                ? `95% CI: [${Math.round(metrics.peak_day.ci_lower)}, ${Math.round(metrics.peak_day.ci_upper)}]`
+                : `Single run (n = ${summary?.n_replicates || job?.request?.n_replicates || 1})`}
             </div>
           </div>
 
@@ -223,7 +242,9 @@ export const ResultsOverview: React.FC = () => {
               {Math.round(metrics.total_deaths.mean).toLocaleString()}
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              95% CI: [{Math.round(metrics.total_deaths.ci_lower)}, {Math.round(metrics.total_deaths.ci_upper)}]
+              {metrics.total_deaths.ci_lower != null && metrics.total_deaths.ci_upper != null
+                ? `95% CI: [${Math.round(metrics.total_deaths.ci_lower)}, ${Math.round(metrics.total_deaths.ci_upper)}]`
+                : `Single run (n = ${summary?.n_replicates || job?.request?.n_replicates || 1})`}
             </div>
           </div>
 
@@ -234,7 +255,9 @@ export const ResultsOverview: React.FC = () => {
               {Math.round(metrics.peak_hospital_demand.mean).toLocaleString()}
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              95% CI: [{Math.round(metrics.peak_hospital_demand.ci_lower)}, {Math.round(metrics.peak_hospital_demand.ci_upper)}]
+              {metrics.peak_hospital_demand.ci_lower != null && metrics.peak_hospital_demand.ci_upper != null
+                ? `95% CI: [${Math.round(metrics.peak_hospital_demand.ci_lower)}, ${Math.round(metrics.peak_hospital_demand.ci_upper)}]`
+                : `Single run (n = ${summary?.n_replicates || job?.request?.n_replicates || 1})`}
             </div>
           </div>
 
@@ -245,7 +268,9 @@ export const ResultsOverview: React.FC = () => {
               {Math.round(metrics.peak_icu_demand.mean).toLocaleString()}
             </div>
             <div className="text-[10px] text-slate-500 font-mono">
-              95% CI: [{Math.round(metrics.peak_icu_demand.ci_lower)}, {Math.round(metrics.peak_icu_demand.ci_upper)}]
+              {metrics.peak_icu_demand.ci_lower != null && metrics.peak_icu_demand.ci_upper != null
+                ? `95% CI: [${Math.round(metrics.peak_icu_demand.ci_lower)}, ${Math.round(metrics.peak_icu_demand.ci_upper)}]`
+                : `Single run (n = ${summary?.n_replicates || job?.request?.n_replicates || 1})`}
             </div>
           </div>
         </div>

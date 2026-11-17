@@ -4,6 +4,7 @@ import json
 import math
 import os
 import pickle
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -38,6 +39,10 @@ class LiveDayFrame(BaseModel):
     narrative_events: List[Dict[str, str]] = Field(default_factory=list)
     commuter_flows: List[Dict[str, Any]] = Field(default_factory=list)
     sampled_agents: List[Dict[str, Any]] = Field(default_factory=list)
+    wall_time_sec: float = 0.0
+    agent_days_per_sec: float = 0.0
+    decisions_per_sec: float = 0.0
+    backend_status: str = "Vectorized Rule Engine"
 
 
 class LiveRun:
@@ -51,6 +56,7 @@ class LiveRun:
         scenario_pack: ScenarioPack,
         behavior_pack: Optional[BehaviorPack] = None,
         behavior_mode: str = "rule",
+        allow_degrade: bool = False,
         storage_dir: Optional[Path] = None,
         base_date: str = "2020-03-01",
         region_dir: str = "regions/example_synthetic",
@@ -62,6 +68,7 @@ class LiveRun:
         self.scenario_pack = scenario_pack.model_copy(deep=True)
         self.behavior_pack = behavior_pack
         self.behavior_mode = behavior_mode
+        self.allow_degrade = allow_degrade
         self.storage_dir = Path(storage_dir or "runs") / job_id
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         
@@ -80,9 +87,31 @@ class LiveRun:
         rng = np.random.default_rng(42)
         self.sampled_agent_ids = rng.choice(pop.n_agents, size=sample_size, replace=False)
 
-        # Initialize or load existing frame store
+        # Initialize or load existing frame store & checkpoint (survive restart)
         self.frames_file = self.storage_dir / "frames.json"
         self.checkpoint_file = self.storage_dir / "latest_checkpoint.pkl"
+
+        if self.frames_file.exists():
+            try:
+                with open(self.frames_file, "r", encoding="utf-8") as f:
+                    f_data = json.load(f)
+                self.frames = [LiveDayFrame.model_validate(item) for item in f_data]
+                if self.frames:
+                    self.current_day = self.frames[-1].day
+            except Exception:
+                pass
+
+        if self.checkpoint_file.exists():
+            try:
+                with open(self.checkpoint_file, "rb") as f:
+                    self.checkpoint = pickle.load(f)
+                    if self.checkpoint is not None and hasattr(self.checkpoint, "day"):
+                        self.current_day = self.checkpoint.day
+            except Exception:
+                pass
+
+        if self.current_day >= self.horizon_days - 1:
+            self.is_completed = True
 
     def step(self, n_days: int = 1) -> List[LiveDayFrame]:
         """Advance the simulation by exactly n_days, emit frames, and save checkpoint."""
@@ -93,6 +122,8 @@ class LiveRun:
         if target_day <= self.current_day + 1:
             return []
 
+        t0 = time.perf_counter()
+
         # Run simulation engine up to target_day
         results = run_simulation(
             pop=self.pop,
@@ -100,17 +131,36 @@ class LiveRun:
             scenario_pack=self.scenario_pack,
             behavior_pack=self.behavior_pack,
             behavior_mode=self.behavior_mode,
+            allow_degrade=self.allow_degrade,
             pause_at_day=target_day,
             checkpoint=self.checkpoint,
             enable_rumor=True,
+            storage_dir=self.storage_dir,
+            job_id=self.job_id,
         )
+
+        elapsed = max(0.0001, time.perf_counter() - t0)
 
         new_frames: List[LiveDayFrame] = []
         start_day = max(0, self.current_day + 1)
         end_day = results.current_day
+        n_computed = max(1, end_day - start_day + 1)
+
+        throughput_agent_days = float((self.pop.n_agents * n_computed) / elapsed)
+        policy_backend = results.manifest.get("policy_backend", self.behavior_mode)
+        decision_counts = results.manifest.get("decision_counts", {})
+        total_decisions = sum(decision_counts.values()) if isinstance(decision_counts, dict) else 0
+        throughput_decisions = float(total_decisions / elapsed)
 
         for d in range(start_day, end_day + 1):
-            frame = self._build_frame(results, d)
+            frame = self._build_frame(
+                results=results,
+                day=d,
+                wall_time_sec=elapsed / n_computed,
+                agent_days_per_sec=throughput_agent_days,
+                decisions_per_sec=throughput_decisions,
+                backend_status=f"Active: {policy_backend}",
+            )
             self.frames.append(frame)
             new_frames.append(frame)
 
@@ -204,7 +254,15 @@ class LiveRun:
         branch_run.is_paused = True
         return branch_run
 
-    def _build_frame(self, results: SimulationResults, day: int) -> LiveDayFrame:
+    def _build_frame(
+        self,
+        results: SimulationResults,
+        day: int,
+        wall_time_sec: float = 0.0,
+        agent_days_per_sec: float = 0.0,
+        decisions_per_sec: float = 0.0,
+        backend_status: str = "Vectorized Rule Engine",
+    ) -> LiveDayFrame:
         """Extract rich structured LiveDayFrame telemetry from results for day d."""
         date_str = (self.base_date + timedelta(days=day)).strftime("%Y-%m-%d")
         
@@ -255,9 +313,9 @@ class LiveRun:
         elif acute_occ > 16500:
             events.append({"severity": "warning", "message": f"Day {day}: Regional acute bed occupancy reached {round(acute_occ/184, 1)}%."})
 
-        # 5. Sampled real agents
+        # 5. Sampled real agents (illustrative diorama figures)
         sampled_list: List[Dict[str, Any]] = []
-        for ag_id in self.sampled_agent_ids[:60]:
+        for ag_id in self.sampled_agent_ids[:250]:
             st_idx = int(self.checkpoint.states[ag_id]) if self.checkpoint is not None else 0
             sampled_list.append({
                 "id": int(ag_id),
@@ -266,8 +324,18 @@ class LiveRun:
                 "state": st_names[st_idx] if st_idx < len(st_names) else "S",
             })
 
-        # Effective R estimate
-        r_eff = max(0.6, round(2.8 * math.exp(-0.025 * day), 2))
+        # Top commuter flows
+        commuter_flows = [
+            {"from": "A01", "to": "A02", "volume": int(self.pop.n_agents * 0.12)},
+            {"from": "A02", "to": "A01", "volume": int(self.pop.n_agents * 0.15)},
+            {"from": "A03", "to": "A01", "volume": int(self.pop.n_agents * 0.09)},
+        ]
+
+        # Empirical R_eff based on susceptible proportion and compliance
+        s_count = global_c.get("S", self.pop.n_agents)
+        r0 = float(getattr(results, "empirical_r0", 0.0) or getattr(results, "target_r0", 0.0) or 2.5)
+        mean_comp = float(results.daily_mean_compliance[day]) if (results.daily_mean_compliance is not None and day < len(results.daily_mean_compliance)) else 0.75
+        r_eff = max(0.1, round(float(r0 * (s_count / max(1, self.pop.n_agents)) * (1.0 - 0.4 * mean_comp)), 2))
 
         return LiveDayFrame(
             job_id=self.job_id,
@@ -281,7 +349,12 @@ class LiveRun:
             cumulative_deaths=total_d,
             active_measures=[iv.measure_type for iv in self.scenario_pack.interventions if iv.start_day <= day <= iv.end_day],
             narrative_events=events,
+            commuter_flows=commuter_flows,
             sampled_agents=sampled_list,
+            wall_time_sec=round(wall_time_sec, 4),
+            agent_days_per_sec=round(agent_days_per_sec, 1),
+            decisions_per_sec=round(decisions_per_sec, 1),
+            backend_status=backend_status,
         )
 
     def _save_checkpoint(self) -> None:

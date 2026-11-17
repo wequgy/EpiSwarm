@@ -86,9 +86,9 @@ class ScenarioPack(BaseModel):
     horizon_days: int = Field(default=90, gt=0, le=730, description="Simulation duration in days")
     scale_agents: int = Field(default=50000, gt=0, description="Total synthetic agents to instantiate")
     random_seed: int = Field(default=42, description="Master random seed for full reproducibility")
-    behavior_mode: Literal["none", "rule", "llm"] = Field(
+    behavior_mode: Literal["none", "rule", "student", "decision_model", "full_agent", "llm"] = Field(
         default="none",
-        description="Behavior decision engine mode: 'none' (pure unmitigated transmission), 'rule' (rule-based archetypes), or 'llm' (local/hosted LLM policy)"
+        description="Behavior decision engine mode: 'none', 'rule', 'student', 'decision_model', 'full_agent', or legacy 'llm'"
     )
     enable_day_of_week: bool = Field(default=False, description="Enable weekend/weekday transmission modulation")
     seeding: SeedingConfig

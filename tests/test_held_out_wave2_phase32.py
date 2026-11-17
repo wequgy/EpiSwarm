@@ -10,9 +10,14 @@ from scripts.run_held_out_evaluation_wave2 import run_held_out_evaluation
 from episwarm.evidence.held_out import HeldOutGate
 
 
-def test_held_out_evaluation():
+def test_held_out_evaluation(tmp_path):
     """Verify held-out gate correctly detects COMPROMISED window and enforces refusal."""
-    res = run_held_out_evaluation()
+    tmp_card = tmp_path / "VALIDATION_CARD.json"
+    orig_card = Path("docs/validation/VALIDATION_CARD.json")
+    if orig_card.exists():
+        tmp_card.write_text(orig_card.read_text(encoding="utf-8"), encoding="utf-8")
+
+    res = run_held_out_evaluation(card_path=tmp_card)
     assert res["status"] == "COMPROMISED"
     assert res["passed"] is False
 
