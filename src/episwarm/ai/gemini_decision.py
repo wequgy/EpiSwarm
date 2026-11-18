@@ -241,22 +241,24 @@ class GeminiDecisionClient:
                 opts = q_spec.get("options", ["option_a", "option_b"])
                 criteria = {opt: f"Select if {opt}" for opt in opts}
                 sdk_questions[qid] = dt.ChoiceQuestion(
-                    instructions=dt.ChoiceQuestionInstructions(text=instr),
+                    instructions=instr,
                     criteria=criteria,
                     type="choice",
                 )
             elif q_type in ("noul", "bool", "boolean"):
                 sdk_questions[qid] = dt.NoulQuestion(
-                    instructions=dt.NoulQuestionInstructions(text=instr),
-                    criteria=dt.NoulCriteria(text=q_spec.get("criteria", "Evaluate true or false")),
+                    instructions=instr,
+                    criteria=dt.NoulCriteria(
+                        true_description=q_spec.get("true_description", "Evaluate true"),
+                        false_description=q_spec.get("false_description", "Evaluate false"),
+                    ),
                     type="noul",
                 )
             elif q_type == "score":
                 legend = q_spec.get("legend", ["Low", "Medium", "High"])
-                crit = {item: f"Score level {item}" for item in legend}
                 sdk_questions[qid] = dt.ScoreQuestion(
-                    instructions=dt.ScoreQuestionInstructions(text=instr),
-                    criteria=crit,
+                    instructions=instr,
+                    criteria=legend,
                     type="score",
                 )
 
@@ -267,9 +269,8 @@ class GeminiDecisionClient:
                 self.rate_limiter.acquire()
                 response = self._client.decisions.create(
                     model=self.model,
-                    input=dt.Input(text=input_context),
+                    input=input_context,
                     questions=sdk_questions,
-                    api_version="v1beta",
                     timeout=self.timeout_sec,
                 )
                 self.rate_limiter.record_success()
@@ -283,14 +284,16 @@ class GeminiDecisionClient:
 
     def _parse_api_response(self, resp: Any, questions: Dict[str, Dict[str, Any]]) -> Dict[str, DecisionResult]:
         out = {}
-        results_map = getattr(resp, "results", {}) or {}
+        answers_map = getattr(resp, "answers", {}) or getattr(resp, "results", {}) or {}
         for qid, q_spec in questions.items():
-            ans = results_map.get(qid)
+            ans = answers_map.get(qid)
             q_type = q_spec.get("type", "choice")
             if ans is not None:
-                val = getattr(ans, "value", None)
+                val = getattr(ans, "choice", getattr(ans, "value", None))
                 conf = float(getattr(ans, "confidence", 0.90))
                 probs = getattr(ans, "probabilities", {}) or {}
+                if not probs and val is not None:
+                    probs = {str(val): 1.0}
                 out[qid] = DecisionResult(
                     question_id=qid,
                     decision_type=q_type,
