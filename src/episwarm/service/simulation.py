@@ -124,6 +124,19 @@ class SimulationService:
             except Exception:
                 pass
 
+        return self.package_results(primary_results, pop, d_pack, s_pack, region_dir, req, job_id)
+
+    def package_results(
+        self,
+        primary_results: SimulationResults,
+        pop: Any,
+        d_pack: DiseasePack,
+        s_pack: ScenarioPack,
+        region_dir: Path,
+        req: RunCreateRequest,
+        job_id: str,
+    ) -> Tuple[RunSummary, TimeSeriesData, SpatialOutput, CapacityOutput]:
+        """Package SimulationResults into API summary, timeseries, spatial, and capacity DTOs."""
         pk_hosp_primary = float(np.max(primary_results.daily_hospital_demand))
         pk_icu_primary = float(np.max(primary_results.daily_icu_demand))
         inf_state_idx = primary_results.state_names.index("I_symp") if "I_symp" in primary_results.state_names else 0

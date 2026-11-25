@@ -250,7 +250,7 @@ def get_insights_where_when(run_id: str) -> WhereWhenResponse:
     # Sort areas by arrival day, then by peak day
     items.sort(key=lambda x: (x.arrival_day, x.peak_day))
     seq = [it.area_id for it in items]
-    first_hit = items[0].area_id if items else "A01"
+    first_hit = items[0].area_id if items else ""
     first_day = items[0].arrival_day if items else 0
 
     return WhereWhenResponse(

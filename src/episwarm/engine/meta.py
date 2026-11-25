@@ -161,7 +161,7 @@ class MetapopulationEngine:
         # 3. Areas and population
         if area_populations is None:
             # Fallback area populations
-            area_populations = {"A01": 25000, "A02": 25000}
+            area_populations = {"AREA_1": 25000, "AREA_2": 25000}
         area_ids = list(area_populations.keys())
         n_areas = len(area_ids)
 
@@ -197,11 +197,13 @@ class MetapopulationEngine:
     def run(
         self,
         horizon_days: int = 90,
-        initial_infected_area: str = "A01",
+        initial_infected_area: Optional[str] = None,
         n_initial_seeds: int = 10,
         interventions: Optional[List[InterventionAction]] = None
     ) -> MetaSimResult:
         """Execute metapopulation simulation run over specified horizon."""
+        if initial_infected_area is None:
+            initial_infected_area = self.area_ids[0]
         P = self.n_areas
         A = self.n_age_bands
 

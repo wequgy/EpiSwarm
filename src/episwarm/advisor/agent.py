@@ -244,7 +244,7 @@ class AdvisorAgent:
             "3. Test 1 to 3 candidate intervention packages using `test_scenario`.\n"
             "4. Formulate your final response strictly as a JSON object matching this schema:\n"
             "{\n"
-            '  "priority_areas": ["A01", ...],\n'
+            '  "priority_areas": ["<area_id>", ...],\n'
             '  "recommended_measures": [{"name": "...", "measure_type": "...", "area_id": "...", "start_day": 7, "end_day": 28, "stringency": 1.0, "cost_per_day": 1.0}],\n'
             '  "evidence_run_ids": ["run_...", ...],\n'
             '  "objective_achieved": true,\n'

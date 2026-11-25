@@ -83,8 +83,10 @@ class JobManager:
             """)
             conn.commit()
 
-    def submit_job(self, req: RunCreateRequest) -> JobRecord:
-        """Create, enqueue, and trigger execution of a new simulation job."""
+    def submit_job(self, req: RunCreateRequest, auto_play: bool = True) -> JobRecord:
+        """Create, enqueue, and trigger execution of a new simulation job via RunRunner."""
+        from episwarm.service.runner import RunRunner, runner_registry
+
         job_id = f"job_{uuid.uuid4().hex[:12]}"
         now = datetime.now(timezone.utc).isoformat()
         total_days = req.horizon_days or 60
@@ -118,8 +120,81 @@ class JobManager:
             ))
             conn.commit()
 
-        # Submit to thread pool worker
-        self.executor.submit(self._run_job_worker, job_id, req)
+        if req.use_mock:
+            self.executor.submit(self._run_job_worker, job_id, req)
+        else:
+            def _on_progress(jid: str, prog: float, day: int, tot: int):
+                self._update_job_status(jid, JobStatus.RUNNING)
+                self._update_job_progress(jid, prog, day, tot)
+                self._publish_event(jid, "progress", {
+                    "job_id": jid,
+                    "day": day,
+                    "total_days": tot,
+                    "progress": prog,
+                })
+
+            def _on_complete(jid: str, results, pop, d_pack, s_pack, r_dir, r_req):
+                try:
+                    summary, timeseries, spatial, capacity = self.sim_service.package_results(
+                        results, pop, d_pack, s_pack, r_dir, r_req, jid
+                    )
+                    completed_at = datetime.now(timezone.utc).isoformat()
+                    with self._get_connection() as conn:
+                        conn.execute("""
+                            UPDATE jobs SET
+                                status = ?,
+                                completed_at = ?,
+                                progress = 1.0,
+                                current_day = total_days,
+                                results_summary_json = ?,
+                                timeseries_json = ?,
+                                spatial_json = ?,
+                                capacity_json = ?
+                            WHERE job_id = ?
+                        """, (
+                            JobStatus.COMPLETED.value,
+                            completed_at,
+                            summary.model_dump_json(),
+                            timeseries.model_dump_json(),
+                            spatial.model_dump_json(),
+                            capacity.model_dump_json(),
+                            jid,
+                        ))
+                        conn.commit()
+                    self._publish_event(jid, "complete", {
+                        "job_id": jid,
+                        "status": "COMPLETED",
+                        "summary": summary.model_dump(),
+                    })
+                except Exception as exc:
+                    _on_fail(jid, str(exc))
+
+            def _on_fail(jid: str, err_msg: str):
+                completed_at = datetime.now(timezone.utc).isoformat()
+                with self._get_connection() as conn:
+                    conn.execute("""
+                        UPDATE jobs SET status = ?, completed_at = ?, error = ? WHERE job_id = ?
+                    """, (JobStatus.FAILED.value, completed_at, err_msg, jid))
+                    conn.commit()
+                self._publish_event(jid, "error", {"job_id": jid, "error": err_msg})
+
+            def _on_stop(jid: str):
+                completed_at = datetime.now(timezone.utc).isoformat()
+                self._update_job_status(jid, JobStatus.CANCELLED, completed_at=completed_at)
+                self._publish_event(jid, "cancelled", {"job_id": jid, "message": "Stopped by user"})
+
+            runner = RunRunner(
+                job_id=job_id,
+                req=req,
+                on_progress=_on_progress,
+                on_complete=_on_complete,
+                on_fail=_on_fail,
+                on_stop=_on_stop,
+            )
+            runner_registry.register(runner)
+            self._update_job_status(job_id, JobStatus.RUNNING, started_at=now)
+            runner.start(auto_play=auto_play)
+
         return record
 
     def _run_job_worker(self, job_id: str, req: RunCreateRequest):
@@ -270,6 +345,11 @@ class JobManager:
 
         with self._lock:
             self._cancelled_jobs.add(job_id)
+
+        from episwarm.service.runner import runner_registry
+        runner = runner_registry.get(job_id)
+        if runner is not None:
+            runner.stop()
 
         now = datetime.now(timezone.utc).isoformat()
         self._update_job_status(job_id, JobStatus.CANCELLED, completed_at=now)
