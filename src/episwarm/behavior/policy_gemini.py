@@ -7,6 +7,7 @@ import time
 import requests
 from typing import Dict, List, Optional, Tuple
 
+from episwarm.ai.config import LLMConfig
 from episwarm.packs.behavior import DecisionQuestion
 from episwarm.behavior.buckets import AgentBucket, SituationBucket
 from episwarm.behavior.policy_base import DecisionPolicy
@@ -37,14 +38,9 @@ class GeminiPolicy(DecisionPolicy):
         except ImportError:
             pass
 
-        self.api_key = (
-            api_key
-            or os.getenv("GEMINI_API_KEY")
-            or os.getenv("GOOGLE_API_KEY")
-            or ""
-        ).strip()
-        # Default to gemini-3.1-flash-lite
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+        cfg = LLMConfig.from_env()
+        self.api_key = (api_key or cfg.gemini_api_key).strip()
+        self.model = model or cfg.gemini_model
         self.fallback = fallback_policy or RulePolicy(cache=self.cache)
 
         # In-memory archetype cache: (ag_arch, sit_arch) -> {question_id: {opt: prob}}

@@ -55,6 +55,8 @@ class ResourceEstimator:
         n_replicates: int = 1,
         horizon_days: int = 60,
         behavior_mode: str = "rule",
+        llm_deep_agents: int = 500,
+        preflight_latency_ms: Optional[float] = None,
     ) -> ResourceEstimate:
         """Compute memory, runtime, and API cost estimates for simulation execution."""
         total_agent_days = float(scale_agents) * float(horizon_days) * float(n_replicates)
@@ -69,25 +71,23 @@ class ResourceEstimator:
         # Runtime calculation from calibrated throughput
         base_wallclock_sec = max(0.2, round(total_agent_days / thp, 2))
 
-        # Decision model queries and cost estimation
+        # Decision model queries and cost estimation (D-1: deep agents + cohort cache)
         est_queries = 0
         est_tokens = 0
         est_cost = 0.0
         est_api_calls = 0
 
         if behavior_mode in ("decision_model", "full_agent"):
-            # ~20% of agent population experiences triggers over horizon
-            est_triggered_agents = int(scale_agents * min(0.35, 0.05 + 0.003 * horizon_days))
-            est_queries = est_triggered_agents * 4 * n_replicates
-            # Batch size up to 1,000 questions per request
+            eff_deep = min(scale_agents, max(0, llm_deep_agents))
+            est_deep_triggers = int(eff_deep * min(0.5, 0.1 + 0.005 * horizon_days))
+            est_cohort_unique = min(120, max(12, int(horizon_days * 1.5)))
+            est_queries = (est_deep_triggers + est_cohort_unique) * 4 * n_replicates
             est_api_calls = max(1, int(np.ceil(est_queries / 1000.0)))
-            # ~65 tokens per question + situation context
             est_tokens = est_queries * 65 + est_api_calls * 150
-            # Gemini Decision 1 pricing: $0.10 per 1M input tokens, zero output tokens
             est_cost = round((est_tokens / 1_000_000.0) * 0.10, 4)
-            # Add API network roundtrip latency (~200ms per batch)
-            api_latency_sec = est_api_calls * 0.20
-            total_wallclock_sec = base_wallclock_sec + api_latency_sec
+            per_call_sec = (preflight_latency_ms / 1000.0) if preflight_latency_ms else 0.25
+            api_latency_sec = est_api_calls * per_call_sec
+            total_wallclock_sec = round(base_wallclock_sec + api_latency_sec, 2)
         elif behavior_mode == "student":
             est_queries = int(scale_agents * 0.25 * 3 * n_replicates)
             total_wallclock_sec = base_wallclock_sec * 1.3

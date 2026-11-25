@@ -45,6 +45,16 @@ def get_limits() -> Dict[str, Any]:
     return dict(LIMITS)
 
 
+@router.get("/llm/preflight")
+def llm_preflight(
+    mode: str = Query(default="decision_model"),
+    refresh: bool = Query(default=False),
+) -> Dict[str, Any]:
+    """Run real minimal LLM preflight check through production client paths."""
+    from episwarm.service.llm_preflight import run_preflight
+    return run_preflight(mode=mode, refresh=refresh)
+
+
 @router.get("/parameters/schema", response_model=List[ParameterDescriptor])
 def list_parameters() -> List[ParameterDescriptor]:
     """Retrieve registry schema of all customizable simulation parameters."""
@@ -65,6 +75,7 @@ def estimate_resources(
         n_replicates=n_replicates,
         horizon_days=horizon_days,
         behavior_mode=behavior_mode,
+        llm_deep_agents=llm_deep_agents,
     )
 
 

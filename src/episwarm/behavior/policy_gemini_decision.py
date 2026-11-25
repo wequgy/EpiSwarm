@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 import numpy as np
 
+from episwarm.ai.config import BackendUnavailable, DecisionSource, IncompleteResponse, LLMConfig
 from episwarm.packs.behavior import DecisionQuestion
 from episwarm.behavior.buckets import AgentBucket, SituationBucket
 from episwarm.behavior.cache import DecisionCache
@@ -26,20 +27,21 @@ class GeminiDecisionPolicy(DecisionPolicy):
         self,
         api_key: Optional[str] = None,
         cache: Optional[DecisionCache] = None,
-        model: str = "gemini-decision-1",
+        model: Optional[str] = None,
         allow_degrade: bool = False,
         budget_cap_usd: Optional[float] = None,
     ):
         super().__init__(cache=cache)
+        cfg = LLMConfig.from_env()
         self.allow_degrade = allow_degrade
         self.budget_cap_usd = budget_cap_usd
+        self.model_name = model or cfg.gemini_decision_model
         self.client = GeminiDecisionClient(
-            api_key=api_key,
-            model=model,
+            api_key=api_key if api_key is not None else cfg.gemini_api_key,
+            model=self.model_name,
             allow_degrade=allow_degrade,
             budget_cap_usd=budget_cap_usd,
         )
-        self.model_name = model
 
     def decide(
         self,
@@ -91,19 +93,24 @@ class GeminiDecisionPolicy(DecisionPolicy):
             probs = {opt: float(result.probabilities.get(opt, 1e-4)) for opt in opt_names}
             total = sum(probs.values())
             probs = {k: v / total for k, v in probs.items()}
-        else:
-            if not self.allow_degrade:
-                raise RuntimeError(
-                    f"Gemini Decision backend failed to produce live probability distribution "
-                    f"for question '{question.id}' and allow_degrade is False. "
-                    f"Result fallback status: {getattr(result, 'fallback', None)}."
-                )
-            self.fallback_count += 1
-            # Calibrated behavioral prior based on situation threat and age
-            probs = self._calibrated_fallback_probs(question, situation, bucket)
+            self.cache.put(
+                self.model_name,
+                question.id,
+                sit_hash,
+                bkt_hash,
+                probs,
+                source=result.source.value if hasattr(result, "source") else DecisionSource.LLM_INDIVIDUAL.value,
+                fallback=False,
+            )
+            return probs
 
-        self.cache.put(self.model_name, question.id, sit_hash, bkt_hash, probs)
-        return probs
+        if not self.allow_degrade:
+            raise BackendUnavailable(
+                f"Gemini Decision backend failed to produce live probability distribution "
+                f"for question '{question.id}' and allow_degrade is False."
+            )
+        self.fallback_count += 1
+        return self._calibrated_fallback_probs(question, situation, bucket)
 
     def _calibrated_fallback_probs(
         self,
@@ -198,20 +205,24 @@ class GeminiDecisionPolicy(DecisionPolicy):
                 input_context=shared_situation,
                 questions=pending_questions,
             )
-            for qid, res in api_results.items():
-                if qid not in lookup_map:
-                    continue
-                ag_id, q, ctx_hash, ctx = lookup_map[qid]
+            for qid, (ag_id, q, ctx_hash, ctx) in lookup_map.items():
+                res = api_results.get(qid)
                 opt_names = [opt if isinstance(opt, str) else getattr(opt, "name", str(opt)) for opt in q.options]
 
-                if res and res.probabilities:
+                if res and not res.fallback and res.probabilities:
                     probs = {opt: float(res.probabilities.get(opt, 1e-4)) for opt in opt_names}
                     total = sum(probs.values())
                     probs = {k: v / total for k, v in probs.items()}
+                    src_tag = res.source.value if hasattr(res, "source") else DecisionSource.LLM_INDIVIDUAL.value
+                    self.cache.put(self.model_name, q.id, ctx_hash, str(ag_id), probs, source=src_tag, fallback=False)
                 else:
+                    if not self.allow_degrade:
+                        raise IncompleteResponse(
+                            f"Missing or fallback response for question '{qid}' in decide_individual_batch."
+                        )
                     probs = {opt: 1.0 / len(opt_names) for opt in opt_names}
+                    src_tag = DecisionSource.DEGRADED.value
 
-                self.cache.put(self.model_name, q.id, ctx_hash, str(ag_id), probs)
                 action = sample_action(probs, rng)
                 results[ag_id][q.id] = action
 
@@ -225,6 +236,7 @@ class GeminiDecisionPolicy(DecisionPolicy):
                         "option_probabilities": probs,
                         "sampled_action": action,
                         "backend": res.provenance if res else self.model_name,
+                        "source": src_tag,
                     })
 
         if storage_dir and records_to_log:

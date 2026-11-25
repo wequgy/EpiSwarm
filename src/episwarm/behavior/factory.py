@@ -11,6 +11,7 @@ try:
 except ImportError:
     pass
 
+from episwarm.ai.config import LLMConfig
 from episwarm.behavior.policy_base import DecisionPolicy
 from episwarm.behavior.policy_rules import RulePolicy
 from episwarm.behavior.policy_jev import JevPolicy
@@ -49,13 +50,13 @@ def create_decision_policy(
     cache = cache or DecisionCache()
     raw_mode = (preferred_mode or "rule").strip().lower()
 
+    cfg = LLMConfig.from_env()
+
     # Map legacy aliases
     if raw_mode in ("llm", "decision", "decision_1", "gemini_decision", "gemini"):
         mode = "decision_model"
     elif raw_mode in ("auto",):
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        jev_key = os.getenv("TYPESAFE_API_KEY", "").strip()
-        if gemini_key or jev_key:
+        if cfg.gemini_api_key or cfg.typesafe_api_key:
             mode = "decision_model"
         else:
             mode = "rule"
@@ -73,7 +74,7 @@ def create_decision_policy(
 
     # 2. Mode: student
     if mode == "student":
-        local_url = (os.getenv("LOCAL_LLM_BASE_URL", "").strip() or "http://localhost:11434").rstrip("/")
+        local_url = cfg.local_llm_base_url
         local_reachable = False
         try:
             resp = requests.get(f"{local_url}/api/tags", timeout=1)
@@ -103,15 +104,12 @@ def create_decision_policy(
 
     # 3. Mode: decision_model
     if mode == "decision_model":
-        gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-        jev_key = os.getenv("TYPESAFE_API_KEY", "").strip()
-
-        if gemini_key:
+        if cfg.gemini_api_key:
             logger.info("Instantiating GeminiDecisionPolicy as 'decision_model (gemini)' backend.")
-            return GeminiDecisionPolicy(api_key=gemini_key, cache=cache, allow_degrade=allow_degrade), "decision_model (gemini)"
-        elif jev_key:
+            return GeminiDecisionPolicy(api_key=cfg.gemini_api_key, model=cfg.gemini_decision_model, cache=cache, allow_degrade=allow_degrade), "decision_model (gemini)"
+        elif cfg.typesafe_api_key:
             logger.info("Instantiating JevPolicy as 'decision_model (jev)' backend.")
-            return JevPolicy(api_key=jev_key, cache=cache), "decision_model (jev)"
+            return JevPolicy(api_key=cfg.typesafe_api_key, api_url=cfg.typesafe_api_url, model=cfg.typesafe_model, cache=cache), "decision_model (jev)"
 
         if not allow_degrade:
             raise RuntimeError(

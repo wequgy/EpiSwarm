@@ -63,6 +63,7 @@ class LiveRun:
         allow_degrade: bool = False,
         enable_rumor: bool = True,
         deep_agent_count: int = 500,
+        max_llm_calls_per_day: Optional[int] = None,
         storage_dir: Optional[Path] = None,
         region_dir: str = "regions/example_synthetic",
         checkpoint_interval_days: int = 5,
@@ -77,6 +78,7 @@ class LiveRun:
         self.allow_degrade = allow_degrade
         self.enable_rumor = enable_rumor
         self.deep_agent_count = deep_agent_count
+        self.max_llm_calls_per_day = max_llm_calls_per_day
         self.checkpoint_interval_days = max(1, checkpoint_interval_days)
         self.storage_dir = Path(storage_dir or RUNS_DIR) / job_id
         self.storage_dir.mkdir(parents=True, exist_ok=True)
@@ -193,6 +195,7 @@ class LiveRun:
             storage_dir=self.storage_dir,
             job_id=self.job_id,
             deep_agent_count=self.deep_agent_count,
+            max_llm_calls_per_day=self.max_llm_calls_per_day,
             sampled_agent_ids=self.sampled_agent_ids,
         )
 

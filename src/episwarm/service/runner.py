@@ -174,7 +174,8 @@ class RunRunner:
             self.user_paused = False
             if self.live_run is not None:
                 self.live_run.resume()
-            if self.live_run is not None:
+                if self.live_run.session is not None and getattr(self.live_run.session.active_policy, "client", None) is not None:
+                    self.live_run.session.active_policy.client._consecutive_failures = 0
                 self.state = RunnerState.RUNNING
                 self.reason = "Running"
             self._wake_event.set()
@@ -278,6 +279,7 @@ class RunRunner:
             allow_degrade=self.req.allow_degrade,
             enable_rumor=getattr(self.req, "enable_rumor", True),
             deep_agent_count=getattr(self.req, "llm_deep_agents", LIMITS["default_deep_agents"]),
+            max_llm_calls_per_day=getattr(self.req, "max_llm_calls_per_day", None),
             storage_dir=self.storage_dir,
             region_dir=str(r_dir),
             checkpoint_interval_days=LIMITS["checkpoint_interval_days"],

@@ -1,10 +1,10 @@
 """System health and backend integration status service facade."""
 
 from datetime import datetime, timezone
-import os
 import requests
 from typing import List
 
+from episwarm.ai.config import LLMConfig
 from episwarm.service.models import BackendItem, BackendsResponse, HealthResponse
 
 
@@ -44,44 +44,43 @@ class SystemService:
             )
         )
 
+        cfg = LLMConfig.from_env()
+
         # 2. Google Gemini API Backend
-        gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
-        gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
         backends.append(
             BackendItem(
                 name="gemini",
-                status="available" if bool(gemini_key) else "unavailable",
-                configured=bool(gemini_key),
-                active_model=gemini_model if gemini_key else None,
+                status="available" if bool(cfg.gemini_api_key) else "unavailable",
+                configured=bool(cfg.gemini_api_key),
+                active_model=cfg.gemini_decision_model if cfg.gemini_api_key else None,
                 details={
                     "provider": "Google GenAI",
-                    "configured": bool(gemini_key),
-                    "model": gemini_model,
-                    "key_present": bool(gemini_key),
+                    "configured": bool(cfg.gemini_api_key),
+                    "model": cfg.gemini_decision_model,
+                    "advisor_model": cfg.gemini_model,
+                    "key_present": bool(cfg.gemini_api_key),
                 },
             )
         )
 
         # 3. TypeSafe Jev Policy Backend
-        jev_key = os.getenv("TYPESAFE_API_KEY", "").strip()
-        jev_url = os.getenv("TYPESAFE_API_URL", "https://api.typesafe.ai/v1/systemone")
         backends.append(
             BackendItem(
                 name="typesafe_jev",
-                status="available" if bool(jev_key) else "unavailable",
-                configured=bool(jev_key),
-                active_model="jev-policy-v1" if jev_key else None,
+                status="available" if bool(cfg.typesafe_api_key) else "unavailable",
+                configured=bool(cfg.typesafe_api_key),
+                active_model=cfg.typesafe_model if cfg.typesafe_api_key else None,
                 details={
                     "provider": "TypeSafe AI",
-                    "configured": bool(jev_key),
-                    "endpoint_url": jev_url,
-                    "key_present": bool(jev_key),
+                    "configured": bool(cfg.typesafe_api_key),
+                    "endpoint_url": cfg.typesafe_api_url,
+                    "key_present": bool(cfg.typesafe_api_key),
                 },
             )
         )
 
         # 4. Local Logprob / Ollama LLM Backend
-        local_url = (os.getenv("LOCAL_LLM_BASE_URL", "").strip() or "http://localhost:11434").rstrip("/")
+        local_url = cfg.local_llm_base_url
         local_reachable = False
         detected_model = None
         if local_url:
@@ -103,29 +102,29 @@ class SystemService:
             BackendItem(
                 name="local_llm",
                 status="available" if local_reachable else "unavailable",
-                configured=local_reachable or bool(os.getenv("LOCAL_LLM_BASE_URL")),
-                active_model=os.getenv("LOCAL_LLM_MODEL") or detected_model or "llama3:latest",
+                configured=local_reachable or bool(cfg.local_llm_base_url),
+                active_model=cfg.local_llm_model or detected_model or "llama3.2:1b",
                 details={
                     "provider": "Ollama / Local OpenAI Compat",
                     "base_url": local_url,
                     "reachable": local_reachable,
-                    "active_model": detected_model or os.getenv("LOCAL_LLM_MODEL", "auto"),
+                    "active_model": detected_model or cfg.local_llm_model,
                 },
             )
         )
 
         # 5. OpenAI Compatible Backend
-        openai_key = os.getenv("OPENAI_API_KEY", "").strip()
         backends.append(
             BackendItem(
                 name="openai",
-                status="available" if bool(openai_key) else "unavailable",
-                configured=bool(openai_key),
-                active_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini") if openai_key else None,
+                status="available" if bool(cfg.openai_api_key) else "unavailable",
+                configured=bool(cfg.openai_api_key),
+                active_model=cfg.openai_model if cfg.openai_api_key else None,
                 details={
                     "provider": "OpenAI",
-                    "configured": bool(openai_key),
-                    "key_present": bool(openai_key),
+                    "configured": bool(cfg.openai_api_key),
+                    "base_url": cfg.openai_base_url,
+                    "key_present": bool(cfg.openai_api_key),
                 },
             )
         )

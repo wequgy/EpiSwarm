@@ -26,6 +26,14 @@ except ImportError:
 import numpy as np
 
 
+from episwarm.ai.config import (
+    BackendUnavailable,
+    DecisionSource,
+    IncompleteResponse,
+    LLMConfig,
+)
+
+
 @dataclass
 class DecisionResult:
     """Outcome of a decision question."""
@@ -36,6 +44,7 @@ class DecisionResult:
     probabilities: Dict[str, float] = field(default_factory=dict)
     provenance: str = "gemini-decision-1"
     fallback: bool = False
+    source: DecisionSource = DecisionSource.LLM_INDIVIDUAL
 
 
 class AdaptiveRateLimiter:
@@ -84,18 +93,21 @@ class GeminiDecisionClient:
         self,
         api_key: Any = _SENTINEL,
         cache_dir: Optional[Path] = None,
-        model: str = "gemini-decision-1",
+        model: Optional[str] = None,
+        base_url: Optional[str] = None,
         timeout_sec: float = 10.0,
         allow_degrade: bool = False,
         budget_cap_usd: Optional[float] = None,
         max_batch_size: int = 1000,
         max_concurrency: int = 4,
     ):
+        cfg = LLMConfig.from_env()
         if api_key is _SENTINEL:
-            self.api_key = os.environ.get("GEMINI_API_KEY")
+            self.api_key = cfg.gemini_api_key
         else:
             self.api_key = api_key
-        self.model = model
+        self.model = model or cfg.gemini_decision_model
+        self.base_url = base_url if base_url is not None else cfg.gemini_base_url
         self.timeout_sec = timeout_sec
         self.allow_degrade = allow_degrade
         self.budget_cap_usd = budget_cap_usd
@@ -109,20 +121,30 @@ class GeminiDecisionClient:
         self.total_cost_usd: float = 0.0
         self.total_queries: int = 0
         self.fallback_count: int = 0
+        self.last_latency_ms: float = 0.0
+        self._consecutive_failures: int = 0
+        self._init_error: Optional[Exception] = None
 
         self._client = None
         if self.api_key:
             try:
                 from google import genai
+                http_opts: Dict[str, Any] = {"api_version": "v1beta"}
+                if self.base_url:
+                    http_opts["base_url"] = self.base_url
                 self._client = genai.Client(
                     api_key=self.api_key,
-                    http_options={"api_version": "v1beta"},
+                    http_options=http_opts,
                 )
-            except Exception:
+            except Exception as exc:
                 self._client = None
+                self._init_error = exc
 
     def _hash_request(self, input_text: str, questions: Dict[str, Any]) -> str:
-        payload = json.dumps({"input": input_text, "questions": questions}, sort_keys=True)
+        payload = json.dumps(
+            {"model": self.model, "prompt_version": "v2", "source": "llm", "input": input_text, "questions": questions},
+            sort_keys=True,
+        )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def make_decisions(
@@ -186,52 +208,105 @@ class GeminiDecisionClient:
             try:
                 with open(cache_file, "r", encoding="utf-8") as f:
                     cached_data = json.load(f)
-                return {
-                    qid: DecisionResult(
-                        question_id=qid,
-                        decision_type=v["decision_type"],
-                        chosen_value=v["chosen_value"],
-                        confidence=v["confidence"],
-                        probabilities=v.get("probabilities", {}),
-                        provenance="cache:" + v.get("provenance", "gemini-decision-1"),
-                        fallback=v.get("fallback", False),
-                    )
-                    for qid, v in cached_data.items()
-                }
+                # C4: Reject poisoned/fallback entries on load
+                is_poisoned = any(
+                    v.get("fallback", False)
+                    or str(v.get("provenance", "")).startswith("deterministic")
+                    or v.get("source") == DecisionSource.DEGRADED.value
+                    for v in cached_data.values()
+                )
+                if not is_poisoned:
+                    return {
+                        qid: DecisionResult(
+                            question_id=qid,
+                            decision_type=v["decision_type"],
+                            chosen_value=v["chosen_value"],
+                            confidence=v["confidence"],
+                            probabilities=v.get("probabilities", {}),
+                            provenance="cache:" + v.get("provenance", self.model),
+                            fallback=False,
+                            source=DecisionSource.CACHE_LLM,
+                        )
+                        for qid, v in cached_data.items()
+                    }
             except Exception:
                 pass
+
+        # Circuit breaker check
+        if self._consecutive_failures >= 3 and not self.allow_degrade:
+            raise BackendUnavailable(
+                "Gemini Decision circuit breaker open after repeated failures.",
+                error_code="network",
+            )
 
         # If real client exists and API key is present, execute live API call
         if self._client is not None:
             try:
+                t0_call = time.perf_counter()
                 raw_response = self._call_live_api(input_context, questions)
+                self.last_latency_ms = round((time.perf_counter() - t0_call) * 1000.0, 2)
+                self._consecutive_failures = 0
                 results = self._parse_api_response(raw_response, questions)
                 self._save_cache(cache_file, results)
                 return results
             except Exception as e:
+                self._consecutive_failures += 1
                 if not self.allow_degrade:
-                    raise RuntimeError(
+                    err_low = str(e).lower()
+                    if isinstance(e, IncompleteResponse):
+                        ecode = "unexpected_response"
+                    elif "401" in err_low or "unauthorized" in err_low or "api key" in err_low:
+                        ecode = "auth_failed"
+                    elif "404" in err_low or "not found" in err_low:
+                        ecode = "model_not_found"
+                    elif "429" in err_low or "rate" in err_low:
+                        ecode = "rate_limited"
+                    elif "quota" in err_low or "resource_exhausted" in err_low:
+                        ecode = "quota_exceeded"
+                    elif "timeout" in err_low or "timed out" in err_low:
+                        ecode = "timeout"
+                    elif isinstance(e, (IncompleteResponse, json.JSONDecodeError)) or any(tok in err_low for tok in ("json", "malformed", "incomplete", "expecting", "decode", "response validation", "key must be")):
+                        ecode = "unexpected_response"
+                    else:
+                        ecode = "network"
+                    raise BackendUnavailable(
                         f"Gemini Decision live API call failed: {e}. "
-                        f"allow_degrade is False so execution cannot silently degrade."
-                    )
+                        f"allow_degrade is False so execution cannot silently degrade.",
+                        error_code=ecode,
+                    ) from e
                 self.fallback_count += len(questions)
 
-        # If client is None and allow_degrade is False, fail fast
+        # If client is None and allow_degrade is False, surface real init_error or missing_key
         if self._client is None and not self.allow_degrade:
-            raise RuntimeError(
-                f"Gemini Decision API key missing or client initialization failed and allow_degrade=False. "
-                f"Provide GEMINI_API_KEY or enable allow_degrade."
+            if self._init_error is not None:
+                raise BackendUnavailable(
+                    f"Gemini Decision SDK initialization failed: {self._init_error}",
+                    error_code="auth_failed",
+                ) from self._init_error
+            raise BackendUnavailable(
+                "Gemini Decision API key missing (GEMINI_API_KEY) and allow_degrade=False.",
+                error_code="missing_key",
             )
 
-        # Deterministic offline fallback (clearly labeled)
+        # Deterministic offline fallback (clearly labeled DEGRADED, NEVER cached!)
         self.fallback_count += len(questions)
         results = self._deterministic_fallback(input_context, questions)
-        self._save_cache(cache_file, results)
         return results
 
     def _call_live_api(self, input_context: str, questions: Dict[str, Dict[str, Any]]) -> Any:
         """Call client.decisions.create with backoff retry."""
-        import google.genai._gaos.types.decisions as dt
+        try:
+            import google.genai._gaos.types.decisions as dt
+        except ImportError as exc:
+            try:
+                import google.genai as _gg
+                ver = getattr(_gg, "__version__", "unknown")
+            except Exception:
+                ver = "not-installed"
+            raise BackendUnavailable(
+                f"Installed google-genai ({ver}) lacks _gaos.types.decisions; supported >=1.0,<2.0.",
+                error_code="sdk_incompatible",
+            ) from exc
 
         sdk_questions = {}
         for qid, q_spec in questions.items():
@@ -263,8 +338,9 @@ class GeminiDecisionClient:
                 )
 
         retries = 3
-        backoff = 0.5
+        backoff = 0.25
         for attempt in range(retries):
+            t_att = time.perf_counter()
             try:
                 self.rate_limiter.acquire()
                 response = self._client.decisions.create(
@@ -277,7 +353,11 @@ class GeminiDecisionClient:
                 return response
             except Exception as e:
                 self.rate_limiter.record_throttle()
-                if attempt == retries - 1:
+                err_low = str(e).lower()
+                # Do not retry permanent client/auth/404/malformed errors, or calls already retried internally by SDK
+                if isinstance(e, json.JSONDecodeError) or any(tok in err_low for tok in ("401", "403", "404", "unauthorized", "not found", "api key", "expecting", "response validation", "key must be")):
+                    raise e
+                if (time.perf_counter() - t_att) > 4.0 or attempt == retries - 1:
                     raise e
                 time.sleep(backoff)
                 backoff *= 2.0
@@ -285,6 +365,8 @@ class GeminiDecisionClient:
     def _parse_api_response(self, resp: Any, questions: Dict[str, Dict[str, Any]]) -> Dict[str, DecisionResult]:
         out = {}
         answers_map = getattr(resp, "answers", {}) or getattr(resp, "results", {}) or {}
+        is_fake = (getattr(resp, "source", None) == "TEST_FAKE") or bool(self.base_url and "127.0.0.1" in self.base_url)
+        src = DecisionSource.TEST_FAKE if is_fake else DecisionSource.LLM_INDIVIDUAL
         for qid, q_spec in questions.items():
             ans = answers_map.get(qid)
             q_type = q_spec.get("type", "choice")
@@ -300,11 +382,12 @@ class GeminiDecisionClient:
                     chosen_value=val,
                     confidence=conf,
                     probabilities=probs,
-                    provenance="gemini-decision-1",
+                    provenance=self.model,
                     fallback=False,
+                    source=src,
                 )
             else:
-                out[qid] = self._fallback_single(qid, q_spec, input_context="")
+                raise IncompleteResponse(f"Missing answer for question '{qid}' in decision response.")
         return out
 
     def _deterministic_fallback(self, input_context: str, questions: Dict[str, Dict[str, Any]]) -> Dict[str, DecisionResult]:
@@ -362,6 +445,7 @@ class GeminiDecisionClient:
                 probabilities=probs,
                 provenance="deterministic_calibrated_fallback",
                 fallback=True,
+                source=DecisionSource.DEGRADED,
             )
         elif q_type in ("noul", "bool", "boolean"):
             pos_words = ("substantiate", "yes", "true", "confirm", "verified", "valid", "state")
@@ -378,6 +462,7 @@ class GeminiDecisionClient:
                 probabilities={"true": prob, "false": 1.0 - prob},
                 provenance="deterministic_calibrated_fallback",
                 fallback=True,
+                source=DecisionSource.DEGRADED,
             )
         else:
             # Score / rubric
@@ -395,9 +480,13 @@ class GeminiDecisionClient:
                 probabilities=probs,
                 provenance="deterministic_calibrated_fallback",
                 fallback=True,
+                source=DecisionSource.DEGRADED,
             )
 
     def _save_cache(self, path: Path, results: Dict[str, DecisionResult]) -> None:
+        # C4: Never write fallback or degraded entries to disk cache
+        if any(r.fallback or r.source == DecisionSource.DEGRADED or str(r.provenance).startswith("deterministic") for r in results.values()):
+            return
         try:
             data = {
                 qid: {
@@ -406,7 +495,8 @@ class GeminiDecisionClient:
                     "confidence": r.confidence,
                     "probabilities": r.probabilities,
                     "provenance": r.provenance,
-                    "fallback": r.fallback,
+                    "source": r.source.value if isinstance(r.source, DecisionSource) else str(r.source),
+                    "fallback": False,
                 }
                 for qid, r in results.items()
             }

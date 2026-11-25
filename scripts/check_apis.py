@@ -18,25 +18,24 @@ if str(src_dir) not in sys.path:
 load_dotenv()
 
 
-def test_gemini() -> dict:
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
-    if not key:
-        return {"service": "Google Gemini", "configured": "No", "reachable": "N/A", "latency_ms": "-", "notes": "Set via setup_keys.py", "status": "SKIPPED"}
+from episwarm.ai.config import LLMConfig
+from episwarm.service.llm_preflight import run_preflight
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-    payload = {"contents": [{"parts": [{"text": "ping"}]}]}
-    t0 = time.perf_counter()
-    try:
-        resp = requests.post(url, json=payload, headers={"Content-Type": "application/json"}, timeout=5)
-        dt = round((time.perf_counter() - t0) * 1000, 1)
-        rate_limit = resp.headers.get("x-ratelimit-remaining", "standard")
-        if resp.status_code == 200:
-            return {"service": "Google Gemini", "configured": "Yes", "reachable": "Yes", "latency_ms": f"{dt}", "notes": f"Model: {model}", "status": "OK"}
-        else:
-            return {"service": "Google Gemini", "configured": "Yes", "reachable": "No", "latency_ms": f"{dt}", "notes": f"HTTP {resp.status_code}", "status": "FAIL"}
-    except Exception as e:
-        return {"service": "Google Gemini", "configured": "Yes", "reachable": "No", "latency_ms": "-", "notes": type(e).__name__, "status": "FAIL"}
+
+def test_gemini() -> dict:
+    cfg = LLMConfig.from_env()
+    if not cfg.gemini_api_key:
+        return {"service": "Google Gemini Decision", "configured": "No", "reachable": "N/A", "latency_ms": "-", "notes": "Set via setup_keys.py", "status": "SKIPPED"}
+
+    pf = run_preflight(mode="decision_model", refresh=True)
+    return {
+        "service": "Google Gemini Decision",
+        "configured": "Yes",
+        "reachable": "Yes" if pf["ok"] else "No",
+        "latency_ms": f"{pf['latency_ms']}",
+        "notes": f"Model: {pf['model']} ({pf['message']})",
+        "status": "OK" if pf["ok"] else "FAIL",
+    }
 
 
 def test_local_llm() -> dict:

@@ -67,6 +67,7 @@ class SimulationSession:
         job_id: Optional[str] = None,
         memory_store: Optional[AgentMemoryStore] = None,
         deep_agent_count: int = 500,
+        max_llm_calls_per_day: Optional[int] = None,
         sampled_agent_ids: Optional[np.ndarray] = None,
     ):
         self.t_sim_start = time.perf_counter()
@@ -89,6 +90,7 @@ class SimulationSession:
         self.storage_dir = storage_dir
         self.job_id = job_id
         self.deep_agent_count = deep_agent_count
+        self.max_llm_calls_per_day = max_llm_calls_per_day
         self.sampled_agent_ids = sampled_agent_ids
 
         self.decision_backend_time_sec = 0.0
@@ -226,6 +228,7 @@ class SimulationSession:
 
         self.decision_source_counts: Dict[str, int] = {
             "decision_model": 0,
+            "llm_cohort": 0,
             "cache_hit": 0,
             "student": 0,
             "rule": 0,
@@ -536,7 +539,19 @@ class SimulationSession:
                 if symptomatic_households
                 else np.zeros(pop.n_agents, dtype=bool)
             )
-            triggered_agents = (day == 0) | agent_area_triggered | symptomatic_mask | agent_hh_triggered
+            deep_mask = np.zeros(pop.n_agents, dtype=bool)
+            deep_mask[self.deep_agents] = True
+
+            # C6: Trigger only on real state/measure/risk changes (never all 50k on day 0 in LLM mode)
+            if self.effective_mode in ("decision_model", "full_agent"):
+                triggered_agents = (
+                    ((day == 0) & (deep_mask | symptomatic_mask))
+                    | agent_area_triggered
+                    | symptomatic_mask
+                    | agent_hh_triggered
+                )
+            else:
+                triggered_agents = (day == 0) | agent_area_triggered | symptomatic_mask | agent_hh_triggered
 
             if np.any(triggered_agents):
                 trig_indices = np.where(triggered_agents)[0]
@@ -562,31 +577,46 @@ class SimulationSession:
                         self.memory_store.record_event(ag_id, day, "reflection", {"text": ref_text})
 
                 if self.effective_mode in ("decision_model", "full_agent"):
-                    agent_contexts = []
-                    for idx in trig_indices:
-                        ag_id = int(pop.agent_id[idx])
-                        persona = self.memory_store.get_agent_persona_summary(pop, idx)
-                        mem_obj = self.memory_store.get_or_create(ag_id)
-                        mem_summary = mem_obj.build_summary()
-                        trig_desc = (
-                            "symptomatic"
-                            if (symp_idx >= 0 and self.states[idx] == symp_idx)
-                            else ("household_sick" if (pop.household_id[idx] in symptomatic_households) else "environment_change")
+                    from episwarm.ai.config import BackendUnavailable, DecisionSource
+                    from episwarm.ai.gemini_decision import sample_action
+                    from episwarm.behavior.buckets import AgentBucket, SituationBucket, continuous_to_band
+
+                    trig_deep = trig_indices[deep_mask[trig_indices]]
+                    trig_cohort = trig_indices[~deep_mask[trig_indices]]
+
+                    # Daily budget cap check (C5)
+                    est_calls_today = len(trig_deep) * len(self.decision_questions)
+                    if self.max_llm_calls_per_day is not None and est_calls_today > self.max_llm_calls_per_day:
+                        raise BackendUnavailable(
+                            f"backend_error: budget — daily LLM call limit ({self.max_llm_calls_per_day}) exceeded on Day {day} ({est_calls_today} requested).",
+                            error_code="quota_exceeded",
                         )
-                        agent_contexts.append({
-                            "agent_id": ag_id,
-                            "agent_idx": idx,
-                            "persona": persona,
-                            "memory": mem_summary,
-                            "trigger": trig_desc,
-                        })
 
-                    shared_sit = (
-                        f"Day {day}: Active measures across region: {area_active_measures}. "
-                        f"ICU occupancy: {self.daily_icu_demand[max(0, day - 1)]} beds."
-                    )
+                    # Cache-stable situation string (no per-day noise!)
+                    sorted_measures = {aid: sorted(ms) for aid, ms in area_active_measures.items() if ms}
+                    shared_sit = f"Active measures: {sorted_measures}. Risk bands: {list(area_risk_bands)}."
 
-                    if hasattr(self.active_policy, "decide_individual_batch"):
+                    # 1. Deep agents -> true per-agent LLM decisions
+                    if len(trig_deep) > 0 and hasattr(self.active_policy, "decide_individual_batch"):
+                        agent_contexts = []
+                        for idx in trig_deep:
+                            ag_id = int(pop.agent_id[idx])
+                            persona = self.memory_store.get_agent_persona_summary(pop, idx)
+                            mem_obj = self.memory_store.get_or_create(ag_id)
+                            mem_summary = mem_obj.build_summary()
+                            trig_desc = (
+                                "symptomatic"
+                                if (symp_idx >= 0 and self.states[idx] == symp_idx)
+                                else ("household_sick" if (pop.household_id[idx] in symptomatic_households) else "environment_change")
+                            )
+                            agent_contexts.append({
+                                "agent_id": ag_id,
+                                "agent_idx": idx,
+                                "persona": persona,
+                                "memory": mem_summary,
+                                "trigger": trig_desc,
+                            })
+
                         t0_dec = time.perf_counter()
                         batch_decisions = self.active_policy.decide_individual_batch(
                             day=day,
@@ -613,6 +643,90 @@ class SimulationSession:
                                     self.agent_vaccinated[idx] = act == "yes"
                                 self.decision_source_counts["decision_model"] += 1
                                 self.memory_store.record_event(ag_id, day, "decision_taken", {"question": q_id, "action": act})
+
+                    # 2. Cohort agents -> sampled from cached LLM cohort probabilities (bucket x situation)
+                    if len(trig_cohort) > 0:
+                        t0_coh = time.perf_counter()
+                        occ_map = {0: "none", 1: "service", 2: "manufacturing"}
+                        trust_arr = getattr(pop, "trust_authority", pop.trust)
+
+                        # Deduplicate unique (sit_b, ag_b) pairs across triggered cohort agents
+                        agent_bs = []
+                        missing_cohort_qs: Dict[str, Dict[str, Any]] = {}
+                        missing_meta: Dict[str, tuple] = {}
+
+                        for idx in trig_cohort:
+                            aid_int = int(pop.area_id[idx])
+                            h_grp = "symptomatic" if (symp_idx >= 0 and self.states[idx] == symp_idx) else "susceptible"
+                            sit_b = SituationBucket(
+                                health_state_group=h_grp,
+                                local_risk_level=str(area_risk_bands[aid_int]),
+                                active_measures=",".join(sorted(area_active_measures.get(aid_int, []))) or "none",
+                                household_member_sick=bool(pop.household_id[idx] in symptomatic_households),
+                            )
+                            ag_b = AgentBucket(
+                                age_band=str(self.agent_age_bands[idx]),
+                                occupation_class=occ_map.get(int(pop.occupation_class[idx]), "service"),
+                                has_comorbidity=bool(pop.risk_factor_bits[idx] > 0),
+                                trust_band=continuous_to_band(float(trust_arr[idx])),
+                                risk_tolerance_band=continuous_to_band(float(pop.risk_tolerance[idx])),
+                            )
+                            agent_bs.append((idx, sit_b, ag_b))
+
+                            if hasattr(self.active_policy, "client"):
+                                s_h = sit_b.to_hash()
+                                b_h = ag_b.to_hash()
+                                for q in self.decision_questions:
+                                    c_key = f"{q.id}_{s_h}_{b_h}"
+                                    if c_key not in missing_cohort_qs and self.active_policy.cache.get(
+                                        self.active_policy.model_name, q.id, s_h, b_h,
+                                        source=DecisionSource.LLM_INDIVIDUAL.value,
+                                    ) is None:
+                                        opt_names = [opt if isinstance(opt, str) else getattr(opt, "name", str(opt)) for opt in q.options]
+                                        missing_cohort_qs[c_key] = {
+                                            "type": "choice",
+                                            "instructions": (
+                                                f"Citizen Cohort: Age={ag_b.age_band}, Occ={ag_b.occupation_class}, "
+                                                f"Comorbidity={ag_b.has_comorbidity}, Trust={ag_b.trust_band}, Risk={ag_b.risk_tolerance_band}. "
+                                                f"Situation: Health={sit_b.health_state_group}, Risk={sit_b.local_risk_level}, "
+                                                f"Measures={sit_b.active_measures}, HH_sick={sit_b.household_member_sick}. "
+                                                f"Decision: {q.plain_instructions}"
+                                            ),
+                                            "options": opt_names,
+                                        }
+                                        missing_meta[c_key] = (q, s_h, b_h, opt_names)
+
+                        # Batch-fetch all missing cohort probabilities in a single call
+                        if missing_cohort_qs and hasattr(self.active_policy, "client"):
+                            coh_res = self.active_policy.client.make_decisions(
+                                input_context=shared_sit,
+                                questions=missing_cohort_qs,
+                            )
+                            for c_key, (q, s_h, b_h, opt_names) in missing_meta.items():
+                                res = coh_res.get(c_key)
+                                if res and not res.fallback and res.probabilities:
+                                    probs = {opt: float(res.probabilities.get(opt, 1e-4)) for opt in opt_names}
+                                    tot = sum(probs.values())
+                                    probs = {k: v / tot for k, v in probs.items()}
+                                    self.active_policy.cache.put(
+                                        self.active_policy.model_name, q.id, s_h, b_h, probs,
+                                        source=DecisionSource.LLM_INDIVIDUAL.value, fallback=False,
+                                    )
+
+                        for idx, sit_b, ag_b in agent_bs:
+                            for q in self.decision_questions:
+                                probs = self.active_policy.decide(q, sit_b, ag_b, context=shared_sit)
+                                act = sample_action(probs, self.rng)
+                                if q.id == "wear_mask":
+                                    self.agent_masking[idx] = act == "yes"
+                                elif q.id == "isolate_symptomatic":
+                                    self.agent_isolating[idx] = (act == "yes") if (symp_idx >= 0 and self.states[idx] == symp_idx) else False
+                                elif q.id == "workplace_attendance":
+                                    self.agent_work_avoid[idx] = act in ("avoid", "reduced")
+                                elif q.id == "accept_vaccine":
+                                    self.agent_vaccinated[idx] = act == "yes"
+                                self.decision_source_counts["llm_cohort"] += 1
+                        self.decision_backend_time_sec += time.perf_counter() - t0_coh
 
                 elif self.effective_mode == "student":
                     t0_dec = time.perf_counter()
