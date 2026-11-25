@@ -147,8 +147,16 @@ def test_t_c_pre_launch_resource_and_cost_estimator():
     assert est_l3.estimated_api_calls >= 1
 
 
-def test_t_c_fidelity_ladder_simulation_run(tmp_path):
-    """Verify real simulation runs across Fidelity Ladder (L1 Rule vs L2 Student) write decision logs."""
+def test_t_c_fidelity_ladder_simulation_run(tmp_path, monkeypatch):
+    """Verify real simulation runs across Fidelity Ladder (L1 Rule vs L2 Student) write decision logs (hermetic)."""
+    import requests as _req
+
+    class _FakeResp:
+        status_code = 200
+        def json(self):
+            return {"models": [{"name": "llama3.2:1b"}]}
+
+    monkeypatch.setattr(_req, "get", lambda *a, **kw: _FakeResp())
     pop = build_synthetic_population(
         region_dir=Path("regions/example_synthetic"),
         scale_agents=500,

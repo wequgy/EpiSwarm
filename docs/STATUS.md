@@ -50,7 +50,7 @@ This audit records the factual implementation status of all requirements across 
 | **Advisor Agent** | **IMPLEMENTED** | `src/episwarm/advisor/agent.py` | `test_advisor_toolkit_and_agent` | Generates Pydantic `Recommendation` with fallback |
 | **NSGA-II Multi-Objective Search** | **IMPLEMENTED** | `src/episwarm/optimize/search.py` | `test_optuna_nsga2_search` | Optuna Pareto front (deaths vs cost) |
 | **Three-Arm Comparison** | **IMPLEMENTED** | `src/episwarm/optimize/comparison.py` | `test_three_arm_comparison` | Advisor vs Search vs Combined vs Brute Force |
-| **Streamlit Studio App** | **IMPLEMENTED** | `src/episwarm/app/streamlit_app.py` | `test_streamlit_studio_all_steps_headless` | `pytest tests/test_app_headless.py` -> PASSED (AppTest 0 errors) |
+| **EpiSwarm Web Studio (FastAPI + React)** | **IMPLEMENTED** | `src/episwarm/api/main.py`, `web/src/pages/SimulateStage.tsx` | `test_r1_ws_play_loop_runs_all_15_days_to_completion` | `pytest tests/test_live_ws_full_run.py` + `vitest run` -> PASSED |
 | **Observed Data Calibration** | **IMPLEMENTED** | `src/episwarm/analysis/calibration.py` | `test_calibration_honesty_rule` | Enforces UNCALIBRATED label without empirical data |
 | **Sensitivity Analysis** | **IMPLEMENTED** | `src/episwarm/analysis/sensitivity.py` | `test_mu_calibration_fit`, `test_resource_whatif_phase12.py` | OAT sensitivity sweeps over $R_0, \theta_{\text{care}}, \theta_{\text{delay}}$, rumor credibility |
 | **Validation Coherence & Status** | **IMPLEMENTED** | `src/episwarm/evidence/validation_controls.py` | `tests/test_validation_coherence.py` | Status strictly computed from targets (0 passed -> UNCALIBRATED) |
@@ -60,7 +60,7 @@ This audit records the factual implementation status of all requirements across 
 ## 3. Real Test & Benchmark Evidence
 
 ### 3.1 Test Suite Summary Line
-- **Test Files**: 35 test files (`test_adversarial_audit_phase34.py`, `test_advisor_optimizer_phase6.py`, `test_advisor_v3.py`, `test_analysis_phase5.py`, `test_api_phase24.py`, `test_app_calibration_phase7_8.py`, `test_app_headless.py`, `test_bayesian_calibration_phase3.py`, `test_behavior_comix_phase30.py`, `test_behavior_hierarchical_phase23.py`, `test_behavior_phase16.py`, `test_behavior_phase4.py`, `test_behavior_v3.py`, `test_core_model_phase10.py`, `test_engine_phase2.py`, `test_evidence_infrastructure_phase26.py`, `test_final_size_phase15.py`, `test_generality_phase17.py`, `test_healthcare_phase3.py`, `test_healthcare_validation_phase31.py`, `test_held_out_wave2_phase32.py`, `test_held_out_wave3_phase6.py`, `test_integrity_scan.py`, `test_meta_crossval_phase13.py`, `test_network_and_generality_phase2.py`, `test_observation_phase18.py`, `test_packs_phase0.py`, `test_pause_resume_history.py`, `test_policy_local.py`, `test_population_phase1.py`, `test_reference_london_phase27.py`, `test_resource_whatif_phase12.py`, `test_rumor_compliance_phase11.py`, `test_spatial_validation_phase29.py`, `test_validation_coherence.py`).
+- **Test Files**: Active `tests/` suite (see `pytest -v` summary below; legacy Streamlit `test_app_headless.py` removed).
 - **Results**: **143 passed**, 0 failed, 0 errors in 301.08s.
 - **Integrity Status**: Automated scanner reports **0 violations** in active tree; 32 violations quarantined.
 

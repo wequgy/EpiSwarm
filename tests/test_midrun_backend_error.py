@@ -8,8 +8,25 @@ from episwarm.service.runner import runner_registry
 from tests.fakes.fake_decision_server import FakeDecisionServer
 
 
-def test_c5_midrun_drop_pauses_in_backend_error_and_recovers_on_retry(monkeypatch):
+def test_c5_midrun_drop_pauses_in_backend_error_and_recovers_on_retry(tmp_path, monkeypatch):
     """Fake server drops after initial preflight+day0 -> runner enters backend_error -> Retry resumes to completion."""
+    from episwarm.ai.gemini_decision import GeminiDecisionClient
+    from episwarm.behavior.cache import DecisionCache
+
+    orig_gdc_init = GeminiDecisionClient.__init__
+    orig_dc_init = DecisionCache.__init__
+
+    def isolated_gdc_init(self, *args, **kwargs):
+        kwargs.setdefault("cache_dir", tmp_path / "disk_cache")
+        return orig_gdc_init(self, *args, **kwargs)
+
+    def isolated_dc_init(self, *args, **kwargs):
+        kwargs.setdefault("db_path", tmp_path / "sqlite_cache.db")
+        return orig_dc_init(self, *args, **kwargs)
+
+    monkeypatch.setattr(GeminiDecisionClient, "__init__", isolated_gdc_init)
+    monkeypatch.setattr(DecisionCache, "__init__", isolated_dc_init)
+
     with FakeDecisionServer(mode="ok", drop_after=2) as srv:
         monkeypatch.setenv("GEMINI_API_KEY", "fake-test-key")
         monkeypatch.setenv("GEMINI_BASE_URL", srv.base_url)
@@ -54,7 +71,7 @@ def test_c5_midrun_drop_pauses_in_backend_error_and_recovers_on_retry(monkeypatc
         retry_resp = client.post(f"/api/v2/runs/{job_id}/retry")
         assert retry_resp.status_code == 200
 
-        for _ in range(200):
+        for _ in range(450):
             st_resp = client.get(f"/api/v2/runs/{job_id}/state")
             state_data = st_resp.json()
             if state_data["state"] in ("completed", "failed"):

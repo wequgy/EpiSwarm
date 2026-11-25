@@ -119,6 +119,7 @@ def test_llm_agent_runtime_transcript():
         system_instruction="Assists with testing",
         tools={"square": lambda x: x * x},
     )
+    runtime._client = None  # Hermetic offline check (no live network flakiness)
 
     reply, transcript = runtime.run(
         user_prompt="Compute the square of 7",

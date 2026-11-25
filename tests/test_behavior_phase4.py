@@ -72,15 +72,15 @@ def test_decision_cache_persistence(test_cache):
 
 
 def test_jev_policy_fallback_when_unconfigured(test_cache, sample_question):
-    # No API key provided -> should fall back to RulePolicy
+    # Per R5-C: No API key provided -> MUST raise BackendUnavailable, never silent RulePolicy fallback
+    from episwarm.ai.config import BackendUnavailable
+
     jev_pol = JevPolicy(api_key=None, cache=test_cache)
     sit = SituationBucket("susceptible", "medium", "none", False)
     buck = AgentBucket("19-64", "service", False, "high", "low")
 
-    probs = jev_pol.decide(sample_question, sit, buck)
-    assert sum(probs.values()) == pytest.approx(1.0, abs=1e-3)
-    assert jev_pol.fallback_count > 0
-    assert jev_pol.fallback_rate == 1.0
+    with pytest.raises(BackendUnavailable):
+        jev_pol.decide(sample_question, sit, buck)
 
 
 def test_action_sampling_never_strict_argmax():
@@ -101,9 +101,9 @@ def test_action_sampling_never_strict_argmax():
 
 def test_variance_and_ablation(test_cache, sample_question):
     rule_pol = RulePolicy(cache=test_cache)
-    jev_pol = JevPolicy(api_key=None, cache=test_cache)
+    rule_pol_2 = RulePolicy(cache=test_cache)
 
-    policies = {"Rule": rule_pol, "Jev_Fallback": jev_pol}
+    policies = {"Rule": rule_pol, "Rule_2": rule_pol_2}
     archetypes = generate_benchmark_archetypes()
     ablation_df = run_behavior_ablation(policies, sample_question, archetypes)
 

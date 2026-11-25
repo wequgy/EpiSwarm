@@ -133,7 +133,7 @@ class DecisionCache:
         sit_hash: str,
         bucket_hash: str,
         probabilities: Dict[str, float],
-        source: str = DecisionSource.LLM_INDIVIDUAL.value,
+        source: str = "llm",
         prompt_version: str = PROMPT_VERSION,
         fallback: bool = False,
     ) -> None:

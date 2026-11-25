@@ -680,7 +680,6 @@ class SimulationSession:
                                     c_key = f"{q.id}_{s_h}_{b_h}"
                                     if c_key not in missing_cohort_qs and self.active_policy.cache.get(
                                         self.active_policy.model_name, q.id, s_h, b_h,
-                                        source=DecisionSource.LLM_INDIVIDUAL.value,
                                     ) is None:
                                         opt_names = [opt if isinstance(opt, str) else getattr(opt, "name", str(opt)) for opt in q.options]
                                         missing_cohort_qs[c_key] = {
@@ -710,7 +709,7 @@ class SimulationSession:
                                     probs = {k: v / tot for k, v in probs.items()}
                                     self.active_policy.cache.put(
                                         self.active_policy.model_name, q.id, s_h, b_h, probs,
-                                        source=DecisionSource.LLM_INDIVIDUAL.value, fallback=False,
+                                        fallback=False,
                                     )
 
                         for idx, sit_b, ag_b in agent_bs:

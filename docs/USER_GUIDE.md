@@ -39,10 +39,25 @@ This prints a status table showing latency and connection health without ever re
 
 ## 2. Launching EpiSwarm Studio Web Dashboard
 
-Launch the interactive web app in your browser:
+Launch the interactive web studio (FastAPI + React SPA) in PowerShell:
 ```powershell
-streamlit run src/episwarm/app/streamlit_app.py
+python -m uvicorn episwarm.api.main:app --host 127.0.0.1 --port 8000
 ```
+Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+---
+
+## Setting up the LLM connection and what the preflight messages mean
+
+1. Run `python scripts/setup_keys.py` in PowerShell to store `GEMINI_API_KEY` (and optional `TYPESAFE_API_KEY` or `LOCAL_LLM_BASE_URL`) in `.env`. Never paste keys into chat or commit `.env`.
+2. Run `python scripts/llm_selftest.py` locally to verify real preflight connectivity without printing any keys.
+3. When you open **New Run** in the Simulate stage and select an LLM mode, the UI automatically runs `GET /api/v2/llm/preflight`:
+   - `missing_key`: No API key in `.env`. Run `python scripts/setup_keys.py`.
+   - `auth_failed`: Key rejected (HTTP 401/403). Re-enter a valid key via `python scripts/setup_keys.py`.
+   - `model_not_found`: Configured model (`GEMINI_DECISION_MODEL`, default `gemini-decision-1`) unavailable (HTTP 404). Check `.env`.
+   - `rate_limited` / `quota_exceeded`: HTTP 429 or quota reached. Wait and click **Re-check**, lower `llm_deep_agents`, or select **Rule-based (no LLM)**.
+   - `sdk_incompatible` / `sdk_missing`: Reinstall pinned dependencies (`pip install -e .`).
+   - `timeout` / `network` / `unexpected_response`: Verify internet/endpoint reachability and click **Re-check**.
 
 ### Step-by-Step Workflow inside the Studio
 

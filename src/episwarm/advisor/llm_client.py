@@ -86,7 +86,9 @@ class LLMAgentRuntime:
         self.system_instruction = system_instruction
         self.tools = tools or {}
         self.tool_schemas = tool_schemas or []
-        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+        from episwarm.ai.config import LLMConfig
+        cfg = LLMConfig.from_env()
+        self.model_name = model_name or cfg.gemini_model
         self.max_tool_iterations = max_tool_iterations
         self.api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 

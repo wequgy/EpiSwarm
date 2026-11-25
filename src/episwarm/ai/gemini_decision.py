@@ -304,7 +304,7 @@ class GeminiDecisionClient:
             except Exception:
                 ver = "not-installed"
             raise BackendUnavailable(
-                f"Installed google-genai ({ver}) lacks _gaos.types.decisions; supported >=1.0,<2.0.",
+                f"Installed google-genai ({ver}) lacks _gaos.types.decisions; supported >=1.0,<4.0.",
                 error_code="sdk_incompatible",
             ) from exc
 

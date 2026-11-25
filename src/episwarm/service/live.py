@@ -206,7 +206,7 @@ class LiveRun:
                 df = pd.read_csv(cap_path)
                 if not df.empty and "category" in df.columns and "nominal" in df.columns:
                     acute = int(df[df["category"].astype(str).str.lower().isin(["general", "acute", "bed"])]["nominal"].sum())
-                    icu = int(df[df["category"].astype(str).str.lower().isin(["icu", "critical", "ventilator"])]["nominal"].sum())
+                    icu = int(df[df["category"].astype(str).str.lower().isin(["icu", "critical", "support"])]["nominal"].sum())
                     return {"acute_capacity": acute, "icu_capacity": icu}
             except Exception:
                 pass
