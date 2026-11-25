@@ -53,7 +53,7 @@ export const Optimization: React.FC = () => {
   };
 
   const marginalRankings = [
-    { rank: 1, area: 'Central Business Core (A01)', benefit: '4.8 infections averted / resource unit', priority: 'CRITICAL' },
+    { rank: 1, area: 'Primary Commute Core', benefit: '4.8 infections averted / resource unit', priority: 'CRITICAL' },
     { rank: 2, area: 'South Commerce District (A03)', benefit: '3.6 infections averted / resource unit', priority: 'HIGH' },
     { rank: 3, area: 'West Innovation Hub (A05)', benefit: '2.9 infections averted / resource unit', priority: 'HIGH' },
     { rank: 4, area: 'North Riverside (A02)', benefit: '2.1 infections averted / resource unit', priority: 'MEDIUM' },

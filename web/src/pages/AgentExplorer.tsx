@@ -398,7 +398,7 @@ export const AgentExplorer: React.FC = () => {
               <label className="text-[11px] font-medium text-slate-500 block mb-1">Area Sector</label>
               <input
                 type="text"
-                placeholder="e.g. A01"
+                placeholder="e.g. Area ID"
                 value={areaId}
                 onChange={(e) => {
                   setAreaId(e.target.value.trim());

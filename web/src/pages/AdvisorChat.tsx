@@ -51,7 +51,7 @@ export const AdvisorChat: React.FC = () => {
       const advMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         sender: 'advisor',
-        text: `Based on current regional topology and empirical benchmark cards: executing targeted interventions in high-density commute corridors (e.g. Central Business Core A01) yields 3.2x higher attack rate reduction per disrupted agent-day compared to uniform region-wide curfews.`,
+        text: `Based on current regional topology and empirical benchmark cards: executing targeted interventions in high-density commute corridors yields 3.2x higher attack rate reduction per disrupted agent-day compared to uniform region-wide curfews.`,
         timestamp: 'Just now',
         recommendations: [
           {

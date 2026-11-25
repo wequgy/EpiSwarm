@@ -1035,6 +1035,49 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/card": {
+      "get": {
+        "tags": [
+          "Simulation Runs & Jobs"
+        ],
+        "summary": "Get Run Card",
+        "description": "Retrieve execution provenance and behavioral audit Run Card.",
+        "operationId": "get_run_card_api_v1_runs__run_id__card_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/timeseries": {
       "get": {
         "tags": [
@@ -1231,6 +1274,2310 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CompareResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Get system hardware probe and recommendations",
+        "description": "Returns hardware probe details including CPU cores, memory, GPU, runtime, and worker recommendations.",
+        "operationId": "get_system_hardware_api_v1_system_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/estimate": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Estimate required resources for a simulation run",
+        "description": "Estimate memory and wall time given simulation parameters.",
+        "operationId": "get_resource_estimate_api_v1_system_estimate_get",
+        "parameters": [
+          {
+            "name": "agents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2000000,
+              "minimum": 100,
+              "default": 50000,
+              "title": "Agents"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 60,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "replicates",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 5,
+              "title": "Replicates"
+            }
+          },
+          {
+            "name": "workers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 64,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workers"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Estimate required resources for a simulation run via POST",
+        "description": "Estimate memory and wall time given simulation parameters.",
+        "operationId": "post_resource_estimate_api_v1_system_estimate_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResourceEstimateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/limits": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Get Limits",
+        "description": "Single source of truth for population, horizon, replicate, and deep-agent limits.",
+        "operationId": "get_limits_api_v2_limits_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Limits Api V2 Limits Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/llm/preflight": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Llm Preflight",
+        "description": "Run real minimal LLM preflight check through production client paths.",
+        "operationId": "llm_preflight_api_v2_llm_preflight_get",
+        "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "decision_model",
+              "title": "Mode"
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Refresh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Llm Preflight Api V2 Llm Preflight Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/parameters/schema": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "List Parameters",
+        "description": "Retrieve registry schema of all customizable simulation parameters.",
+        "operationId": "list_parameters_api_v2_parameters_schema_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ParameterDescriptor"
+                  },
+                  "type": "array",
+                  "title": "Response List Parameters Api V2 Parameters Schema Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/estimate": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Estimate Resources",
+        "description": "Estimate memory, wallclock duration, API calls, and USD cost prior to launching a job.",
+        "operationId": "estimate_resources_api_v2_runs_estimate_get",
+        "parameters": [
+          {
+            "name": "scale_agents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 100,
+              "default": 20000,
+              "title": "Scale Agents"
+            }
+          },
+          {
+            "name": "n_replicates",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 1,
+              "title": "N Replicates"
+            }
+          },
+          {
+            "name": "horizon_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 60,
+              "title": "Horizon Days"
+            }
+          },
+          {
+            "name": "behavior_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "rule",
+              "title": "Behavior Mode"
+            }
+          },
+          {
+            "name": "llm_deep_agents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 5000,
+              "minimum": 0,
+              "default": 500,
+              "title": "Llm Deep Agents"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceEstimate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Create And Start Run",
+        "description": "Preflight LLM connectivity when needed, create the single RunRunner, and auto-start it.",
+        "operationId": "create_and_start_run_api_v2_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/state": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Get Run State",
+        "description": "Return authoritative server-owned state for job_id.",
+        "operationId": "get_run_state_api_v2_runs__job_id__state_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Run State Api V2 Runs  Job Id  State Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/frames": {
+      "get": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Get Run Frames",
+        "description": "Return persisted frames with day >= since.",
+        "operationId": "get_run_frames_api_v2_runs__job_id__frames_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LiveDayFrame"
+                  },
+                  "title": "Response Get Run Frames Api V2 Runs  Job Id  Frames Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/pause": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Pause Run",
+        "operationId": "pause_run_api_v2_runs__job_id__pause_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Pause Run Api V2 Runs  Job Id  Pause Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/resume": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Resume Run",
+        "operationId": "resume_run_api_v2_runs__job_id__resume_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Resume Run Api V2 Runs  Job Id  Resume Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/stop": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Stop Run",
+        "operationId": "stop_run_api_v2_runs__job_id__stop_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Stop Run Api V2 Runs  Job Id  Stop Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/step": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Step Run",
+        "operationId": "step_run_api_v2_runs__job_id__step_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "n_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 30,
+              "minimum": 1,
+              "default": 1,
+              "title": "N Days"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StepRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Step Run Api V2 Runs  Job Id  Step Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Retry Run",
+        "operationId": "retry_run_api_v2_runs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Retry Run Api V2 Runs  Job Id  Retry Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/continue-rule": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Continue Run In Rule Mode",
+        "operationId": "continue_run_in_rule_mode_api_v2_runs__job_id__continue_rule_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Continue Run In Rule Mode Api V2 Runs  Job Id  Continue Rule Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/inject": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Inject Live Intervention",
+        "operationId": "inject_live_intervention_api_v2_runs__job_id__inject_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InjectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Inject Live Intervention Api V2 Runs  Job Id  Inject Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/branch": {
+      "post": {
+        "tags": [
+          "Live Simulation v2"
+        ],
+        "summary": "Branch Live Simulation",
+        "operationId": "branch_live_simulation_api_v2_runs__job_id__branch_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Branch Live Simulation Api V2 Runs  Job Id  Branch Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files": {
+      "get": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "List Case Files",
+        "description": "List all available Case Files with metadata and completion percentages.",
+        "operationId": "list_case_files_api_v2_case_files_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Case Files Api V2 Case Files Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Create Case File",
+        "description": "Create a new empty Case File for an official intake session.",
+        "operationId": "create_case_file_api_v2_case_files_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCaseFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Create Case File Api V2 Case Files Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/estimate": {
+      "get": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Estimate Parameters",
+        "description": "Propose empirical distributions with citations as Class C assumptions for intake.",
+        "operationId": "estimate_parameters_api_v2_case_files_estimate_get",
+        "parameters": [
+          {
+            "name": "region_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "Metropolitan Area",
+              "title": "Region Name"
+            }
+          },
+          {
+            "name": "population",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 500000,
+              "title": "Population"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Estimate Parameters Api V2 Case Files Estimate Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/templates/{template_name}": {
+      "get": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Download Template",
+        "description": "Provide downloadable CSV templates for areas, households, hospitals, and commute matrix.",
+        "operationId": "download_template_api_v2_case_files_templates__template_name__get",
+        "parameters": [
+          {
+            "name": "template_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}": {
+      "get": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Get Case File",
+        "description": "Retrieve complete Case File manifest with all 8 intake sections and evidence ledger.",
+        "operationId": "get_case_file_api_v2_case_files__case_id__get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Case File Api V2 Case Files  Case Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}/sections/{section_key}": {
+      "put": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Update Section",
+        "description": "Update one of the 8 intake sections, logging author provenance and updating completeness.",
+        "operationId": "update_section_api_v2_case_files__case_id__sections__section_key__put",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "section_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Section Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Section Api V2 Case Files  Case Id  Sections  Section Key  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}/duplicate": {
+      "post": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Duplicate Case File",
+        "description": "Duplicate a Case File (e.g. branch from a reference demo into an authority's local file).",
+        "operationId": "duplicate_case_file_api_v2_case_files__case_id__duplicate_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateCaseFileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Duplicate Case File Api V2 Case Files  Case Id  Duplicate Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}/lock": {
+      "post": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Lock Case File",
+        "description": "Lock a Case File version to freeze inputs for an official simulation run.",
+        "operationId": "lock_case_file_api_v2_case_files__case_id__lock_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockCaseFileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Lock Case File Api V2 Case Files  Case Id  Lock Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}/upload": {
+      "post": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Upload Case Data",
+        "description": "Upload CSV data file, hash it, attach to case file, and mark with user_supplied evidence class.",
+        "operationId": "upload_case_data_api_v2_case_files__case_id__upload_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_case_data_api_v2_case_files__case_id__upload_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/case-files/{case_id}/export": {
+      "get": {
+        "tags": [
+          "v2-case-files"
+        ],
+        "summary": "Export Bundle",
+        "description": "Export complete Case File as a verified zip bundle with SHA-256 checksums.",
+        "operationId": "export_bundle_api_v2_case_files__case_id__export_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/agents": {
+      "get": {
+        "tags": [
+          "Population and Agent Explorer v2"
+        ],
+        "summary": "List Agents",
+        "description": "Retrieve filtered, sorted, and paginated list of simulated agents in a run.",
+        "operationId": "list_agents_api_v2_runs__job_id__agents_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "sort_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "agent_id",
+              "title": "Sort By"
+            }
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "asc",
+              "title": "Sort Dir"
+            }
+          },
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "age_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Min"
+            }
+          },
+          {
+            "name": "age_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Max"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "routine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Routine"
+            }
+          },
+          {
+            "name": "current_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current State"
+            }
+          },
+          {
+            "name": "ever_infected",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ever Infected"
+            }
+          },
+          {
+            "name": "ever_isolated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ever Isolated"
+            }
+          },
+          {
+            "name": "believed_rumor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Believed Rumor"
+            }
+          },
+          {
+            "name": "trust_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust Min"
+            }
+          },
+          {
+            "name": "trust_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust Max"
+            }
+          },
+          {
+            "name": "compliance_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compliance Min"
+            }
+          },
+          {
+            "name": "compliance_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compliance Max"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/population/summary": {
+      "get": {
+        "tags": [
+          "Population and Agent Explorer v2"
+        ],
+        "summary": "Get Population Summary",
+        "description": "Retrieve population-level demographic aggregates, age pyramid, and trait distributions.",
+        "operationId": "get_population_summary_api_v2_runs__job_id__population_summary_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/agents/export": {
+      "get": {
+        "tags": [
+          "Population and Agent Explorer v2"
+        ],
+        "summary": "Export Agents Csv",
+        "description": "Stream standard RFC 4180 CSV export of filtered agents.",
+        "operationId": "export_agents_csv_api_v2_runs__job_id__agents_export_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "area_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Id"
+            }
+          },
+          {
+            "name": "age_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Min"
+            }
+          },
+          {
+            "name": "age_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Age Max"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "routine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Routine"
+            }
+          },
+          {
+            "name": "current_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current State"
+            }
+          },
+          {
+            "name": "ever_infected",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ever Infected"
+            }
+          },
+          {
+            "name": "ever_isolated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ever Isolated"
+            }
+          },
+          {
+            "name": "believed_rumor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Believed Rumor"
+            }
+          },
+          {
+            "name": "trust_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust Min"
+            }
+          },
+          {
+            "name": "trust_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust Max"
+            }
+          },
+          {
+            "name": "compliance_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compliance Min"
+            }
+          },
+          {
+            "name": "compliance_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compliance Max"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{job_id}/agents/{agent_id}": {
+      "get": {
+        "tags": [
+          "Population and Agent Explorer v2"
+        ],
+        "summary": "Get Agent Dossier",
+        "description": "Retrieve detailed personal dossier, episodic memory, and decision log for a single agent.",
+        "operationId": "get_agent_dossier_api_v2_runs__job_id__agents__agent_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Agent Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDossierResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/where-when": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Where When",
+        "description": "Which areas are hit first and in what order, and when local hospital demand strains.",
+        "operationId": "get_insights_where_when_api_v2_runs__run_id__insights_where_when_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhereWhenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/health-system": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Health System",
+        "description": "Healthcare capacity strain, ICU demand, breach durations, and unmet demand.",
+        "operationId": "get_insights_health_system_api_v2_runs__run_id__insights_health_system_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthSystemResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/measures": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Measures",
+        "description": "What the measures do: counterfactual deltas and marginal resource values.",
+        "operationId": "get_insights_measures_api_v2_runs__run_id__insights_measures_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeasuresResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/equity": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Equity",
+        "description": "Who is hit hardest: demographic equity analysis by Age, Income, and Area.",
+        "operationId": "get_insights_equity_api_v2_runs__run_id__insights_equity_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/why": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Why",
+        "description": "Why: decision analytics, behavioral evolution, rumor dynamics, and real resident stories.",
+        "operationId": "get_insights_why_api_v2_runs__run_id__insights_why_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/how-sure": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights How Sure",
+        "description": "How sure: uncertainty drivers, trust tier, assumptions, and decision-source breakdown.",
+        "operationId": "get_insights_how_sure_api_v2_runs__run_id__insights_how_sure_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HowSureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/insights/overview": {
+      "get": {
+        "tags": [
+          "Decision-Support Insights v2"
+        ],
+        "summary": "Get Insights Overview",
+        "description": "Consolidated overview of all 6 decision-support insights.",
+        "operationId": "get_insights_overview_api_v2_runs__run_id__insights_overview_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsOverviewResponse"
                 }
               }
             }
@@ -1572,10 +3919,314 @@
           }
         }
       }
+    },
+    "/api/advisor/consult": {
+      "post": {
+        "summary": "Consult Advisor",
+        "description": "Consult the Gemini Policy Advisor to analyze simulation results and advise the health authority.",
+        "operationId": "consult_advisor_api_advisor_consult_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisorConsultRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdvisorConsultRequest": {
+        "properties": {
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt",
+            "default": "Analyze current simulation state and provide policy recommendations."
+          },
+          "simulation_context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Simulation Context"
+          }
+        },
+        "type": "object",
+        "title": "AdvisorConsultRequest"
+      },
+      "AgePyramidBracket": {
+        "properties": {
+          "bracket": {
+            "type": "string",
+            "title": "Bracket"
+          },
+          "male_count": {
+            "type": "integer",
+            "title": "Male Count"
+          },
+          "female_count": {
+            "type": "integer",
+            "title": "Female Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bracket",
+          "male_count",
+          "female_count"
+        ],
+        "title": "AgePyramidBracket"
+      },
+      "AgentDossierResponse": {
+        "properties": {
+          "agent_id": {
+            "type": "integer",
+            "title": "Agent Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "demographics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Demographics"
+          },
+          "household": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Household"
+          },
+          "routine": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Routine"
+          },
+          "risk_factors": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Risk Factors"
+          },
+          "traits": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Traits"
+          },
+          "state_history": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "State History"
+          },
+          "narrative_bio": {
+            "type": "string",
+            "title": "Narrative Bio"
+          },
+          "memory_log": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryLogItem"
+            },
+            "type": "array",
+            "title": "Memory Log"
+          },
+          "decision_log": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionLogItem"
+            },
+            "type": "array",
+            "title": "Decision Log"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "job_id",
+          "demographics",
+          "household",
+          "routine",
+          "risk_factors",
+          "traits",
+          "state_history",
+          "narrative_bio",
+          "memory_log",
+          "decision_log"
+        ],
+        "title": "AgentDossierResponse"
+      },
+      "AgentListResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "total_population": {
+            "type": "integer",
+            "title": "Total Population"
+          },
+          "filtered_count": {
+            "type": "integer",
+            "title": "Filtered Count"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_pages": {
+            "type": "integer",
+            "title": "Total Pages"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSummaryItem"
+            },
+            "type": "array",
+            "title": "Agents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "total_population",
+          "filtered_count",
+          "page",
+          "page_size",
+          "total_pages",
+          "agents"
+        ],
+        "title": "AgentListResponse"
+      },
+      "AgentSummaryItem": {
+        "properties": {
+          "agent_id": {
+            "type": "integer",
+            "title": "Agent Id"
+          },
+          "area_id": {
+            "type": "string",
+            "title": "Area Id"
+          },
+          "age": {
+            "type": "integer",
+            "title": "Age"
+          },
+          "sex": {
+            "type": "string",
+            "title": "Sex"
+          },
+          "household_id": {
+            "type": "integer",
+            "title": "Household Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "routine": {
+            "type": "string",
+            "title": "Routine"
+          },
+          "income_band": {
+            "type": "string",
+            "title": "Income Band"
+          },
+          "current_state": {
+            "type": "string",
+            "title": "Current State"
+          },
+          "compliance": {
+            "type": "number",
+            "title": "Compliance"
+          },
+          "trust": {
+            "type": "number",
+            "title": "Trust"
+          },
+          "risk_tolerance": {
+            "type": "number",
+            "title": "Risk Tolerance"
+          },
+          "rumor_susceptibility": {
+            "type": "number",
+            "title": "Rumor Susceptibility"
+          },
+          "ever_infected": {
+            "type": "boolean",
+            "title": "Ever Infected"
+          },
+          "is_isolating": {
+            "type": "boolean",
+            "title": "Is Isolating"
+          },
+          "is_masking": {
+            "type": "boolean",
+            "title": "Is Masking"
+          },
+          "is_vaccinated": {
+            "type": "boolean",
+            "title": "Is Vaccinated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "area_id",
+          "age",
+          "sex",
+          "household_id",
+          "role",
+          "routine",
+          "income_band",
+          "current_state",
+          "compliance",
+          "trust",
+          "risk_tolerance",
+          "rumor_susceptibility",
+          "ever_infected",
+          "is_isolating",
+          "is_masking",
+          "is_vaccinated"
+        ],
+        "title": "AgentSummaryItem"
+      },
       "AreaSpatialPoint": {
         "properties": {
           "area_id": {
@@ -1637,6 +4288,64 @@
         ],
         "title": "AreaSpatialPoint",
         "description": "Spatial borough / area epidemic telemetry and isometric coordinates."
+      },
+      "AreaWhereWhenItem": {
+        "properties": {
+          "area_id": {
+            "type": "string",
+            "title": "Area Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "population": {
+            "type": "integer",
+            "title": "Population"
+          },
+          "arrival_day": {
+            "type": "integer",
+            "title": "Arrival Day"
+          },
+          "peak_day": {
+            "type": "integer",
+            "title": "Peak Day"
+          },
+          "peak_incidence": {
+            "type": "integer",
+            "title": "Peak Incidence"
+          },
+          "total_infections": {
+            "type": "integer",
+            "title": "Total Infections"
+          },
+          "attack_rate": {
+            "type": "number",
+            "title": "Attack Rate"
+          },
+          "hospital_strain_day": {
+            "type": "integer",
+            "title": "Hospital Strain Day"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "area_id",
+          "name",
+          "population",
+          "arrival_day",
+          "peak_day",
+          "peak_incidence",
+          "total_infections",
+          "attack_rate",
+          "hospital_strain_day",
+          "status"
+        ],
+        "title": "AreaWhereWhenItem"
       },
       "AssumptionItem": {
         "properties": {
@@ -1795,6 +4504,66 @@
         ],
         "title": "BehaviorSummary",
         "description": "Summary metadata of an agent behavior and compliance pack."
+      },
+      "Body_upload_case_data_api_v2_case_files__case_id__upload_post": {
+        "properties": {
+          "section_key": {
+            "type": "string",
+            "title": "Section Key"
+          },
+          "column_mapping": {
+            "type": "string",
+            "title": "Column Mapping",
+            "default": "{}"
+          },
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section_key",
+          "file"
+        ],
+        "title": "Body_upload_case_data_api_v2_case_files__case_id__upload_post"
+      },
+      "BranchRequest": {
+        "properties": {
+          "branch_job_id": {
+            "type": "string",
+            "title": "Branch Job Id"
+          },
+          "checkpoint_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Day"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overrides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "branch_job_id"
+        ],
+        "title": "BranchRequest"
       },
       "CapacityOutput": {
         "properties": {
@@ -1990,6 +4759,75 @@
         "title": "CompareResponse",
         "description": "Statistical counterfactual comparison between two policy scenarios."
       },
+      "CreateCaseFileRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "author": {
+            "type": "string",
+            "title": "Author",
+            "default": "Regional Health Authority"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "CreateCaseFileRequest"
+      },
+      "DecisionLogItem": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "context_hash": {
+            "type": "string",
+            "title": "Context Hash"
+          },
+          "option_probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Option Probabilities"
+          },
+          "sampled_action": {
+            "type": "string",
+            "title": "Sampled Action"
+          },
+          "backend": {
+            "type": "string",
+            "title": "Backend"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "trigger",
+          "question",
+          "context_hash",
+          "option_probabilities",
+          "sampled_action",
+          "backend"
+        ],
+        "title": "DecisionLogItem"
+      },
       "DiseaseSummary": {
         "properties": {
           "id": {
@@ -2082,6 +4920,129 @@
         ],
         "title": "DiseaseSummary",
         "description": "Summary metadata of an installed pathogen configuration pack."
+      },
+      "DuplicateCaseFileRequest": {
+        "properties": {
+          "new_title": {
+            "type": "string",
+            "title": "New Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_title"
+        ],
+        "title": "DuplicateCaseFileRequest"
+      },
+      "EquityItem": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "population": {
+            "type": "integer",
+            "title": "Population"
+          },
+          "infected_count": {
+            "type": "integer",
+            "title": "Infected Count"
+          },
+          "attack_rate": {
+            "type": "number",
+            "title": "Attack Rate"
+          },
+          "hospitalized_count": {
+            "type": "integer",
+            "title": "Hospitalized Count"
+          },
+          "hospitalization_rate": {
+            "type": "number",
+            "title": "Hospitalization Rate"
+          },
+          "mortality_count": {
+            "type": "integer",
+            "title": "Mortality Count"
+          },
+          "mortality_rate": {
+            "type": "number",
+            "title": "Mortality Rate"
+          },
+          "disparity_ratio": {
+            "type": "number",
+            "title": "Disparity Ratio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "population",
+          "infected_count",
+          "attack_rate",
+          "hospitalized_count",
+          "hospitalization_rate",
+          "mortality_count",
+          "mortality_rate",
+          "disparity_ratio"
+        ],
+        "title": "EquityItem"
+      },
+      "EquityResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "age_equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityItem"
+            },
+            "type": "array",
+            "title": "Age Equity"
+          },
+          "income_equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityItem"
+            },
+            "type": "array",
+            "title": "Income Equity"
+          },
+          "area_equity": {
+            "items": {
+              "$ref": "#/components/schemas/EquityItem"
+            },
+            "type": "array",
+            "title": "Area Equity"
+          },
+          "highest_risk_group": {
+            "type": "string",
+            "title": "Highest Risk Group"
+          },
+          "lowest_risk_group": {
+            "type": "string",
+            "title": "Lowest Risk Group"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "single_run",
+          "replicate_count",
+          "age_equity",
+          "income_equity",
+          "area_equity",
+          "highest_risk_group",
+          "lowest_risk_group"
+        ],
+        "title": "EquityResponse"
       },
       "EvidenceItem": {
         "properties": {
@@ -2239,6 +5200,287 @@
         "title": "HealthResponse",
         "description": "System health and version check response."
       },
+      "HealthSystemResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "acute_general_beds": {
+            "$ref": "#/components/schemas/ResourceBedMetric"
+          },
+          "icu_ventilated_beds": {
+            "$ref": "#/components/schemas/ResourceBedMetric"
+          },
+          "total_overflow_deaths": {
+            "type": "integer",
+            "title": "Total Overflow Deaths"
+          },
+          "daily_trajectory": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Daily Trajectory"
+          },
+          "confidence_intervals": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Intervals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "single_run",
+          "replicate_count",
+          "acute_general_beds",
+          "icu_ventilated_beds",
+          "total_overflow_deaths",
+          "daily_trajectory"
+        ],
+        "title": "HealthSystemResponse"
+      },
+      "HowSureResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "trust_tier": {
+            "type": "string",
+            "title": "Trust Tier"
+          },
+          "validation_status": {
+            "type": "string",
+            "title": "Validation Status"
+          },
+          "uncertainty_drivers": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Uncertainty Drivers"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "decision_source_breakdown": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Decision Source Breakdown"
+          },
+          "validation_card_url": {
+            "type": "string",
+            "title": "Validation Card Url"
+          },
+          "failed_targets": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Targets"
+          },
+          "fresh_dataset_guidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fresh Dataset Guidance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "single_run",
+          "replicate_count",
+          "trust_tier",
+          "validation_status",
+          "uncertainty_drivers",
+          "assumptions",
+          "decision_source_breakdown",
+          "validation_card_url"
+        ],
+        "title": "HowSureResponse"
+      },
+      "InjectRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/InterventionAction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "InjectRequest"
+      },
+      "InsightsOverviewResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "scale_agents": {
+            "type": "integer",
+            "title": "Scale Agents"
+          },
+          "total_days": {
+            "type": "integer",
+            "title": "Total Days"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "where_when": {
+            "$ref": "#/components/schemas/WhereWhenResponse"
+          },
+          "health_system": {
+            "$ref": "#/components/schemas/HealthSystemResponse"
+          },
+          "measures": {
+            "$ref": "#/components/schemas/MeasuresResponse"
+          },
+          "equity": {
+            "$ref": "#/components/schemas/EquityResponse"
+          },
+          "why": {
+            "$ref": "#/components/schemas/WhyResponse"
+          },
+          "how_sure": {
+            "$ref": "#/components/schemas/HowSureResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "scenario_id",
+          "scale_agents",
+          "total_days",
+          "single_run",
+          "replicate_count",
+          "where_when",
+          "health_system",
+          "measures",
+          "equity",
+          "why",
+          "how_sure"
+        ],
+        "title": "InsightsOverviewResponse"
+      },
+      "InterventionAction": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name"
+          },
+          "measure_type": {
+            "type": "string",
+            "title": "Measure Type",
+            "description": "Category: school_closure, workplace_reduction, market_closure, mask_mandate, curfew, resource_surge, vaccination"
+          },
+          "area_id": {
+            "type": "string",
+            "title": "Area Id",
+            "description": "Specific area ID, or 'ALL' for region-wide application",
+            "default": "ALL"
+          },
+          "start_day": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Start Day",
+            "description": "Simulation day on which measure activates"
+          },
+          "end_day": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "End Day",
+            "description": "Simulation day on which measure terminates"
+          },
+          "stringency": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Stringency",
+            "description": "Intensity factor (e.g. 0.5 = 50% capacity reduction or 50% contact scaling)",
+            "default": 1.0
+          },
+          "cost_per_day": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Cost Per Day",
+            "description": "Economic cost proxy per day active (e.g. lost agent-days or economic disruption unit)",
+            "default": 1.0
+          },
+          "parameters": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Parameters",
+            "description": "Optional auxiliary parameters (e.g. extra_units, target_coverage)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "measure_type",
+          "start_day",
+          "end_day"
+        ],
+        "title": "InterventionAction",
+        "description": "A policy measure active during a designated time window."
+      },
       "JobCancelResponse": {
         "properties": {
           "job_id": {
@@ -2382,6 +5624,17 @@
             "title": "Is Mock",
             "description": "Whether generated via mock test fixture",
             "default": false
+          },
+          "run_card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Execution provenance and audit run card"
           }
         },
         "type": "object",
@@ -2405,6 +5658,282 @@
         "title": "JobStatus",
         "description": "Execution state machine for asynchronous simulation runs."
       },
+      "LiveDayFrame": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "date_iso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Iso"
+          },
+          "execution_state": {
+            "type": "string",
+            "title": "Execution State",
+            "description": "preparing | running | paused | completed | failed | stopped | backend_error",
+            "default": "running"
+          },
+          "global_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Global Counts"
+          },
+          "area_metrics": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Area Metrics"
+          },
+          "hospital_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hospital Status"
+          },
+          "effective_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective R"
+          },
+          "effective_r_status": {
+            "type": "string",
+            "title": "Effective R Status",
+            "default": "estimated"
+          },
+          "cumulative_deaths": {
+            "type": "integer",
+            "title": "Cumulative Deaths",
+            "default": 0
+          },
+          "active_measures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Active Measures"
+          },
+          "narrative_events": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Narrative Events"
+          },
+          "commuter_flows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Commuter Flows"
+          },
+          "sampled_agents": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sampled Agents"
+          },
+          "wall_time_sec": {
+            "type": "number",
+            "title": "Wall Time Sec",
+            "default": 0.0
+          },
+          "agent_days_per_sec": {
+            "type": "number",
+            "title": "Agent Days Per Sec",
+            "default": 0.0
+          },
+          "decisions_per_sec": {
+            "type": "number",
+            "title": "Decisions Per Sec",
+            "default": 0.0
+          },
+          "backend_status": {
+            "type": "string",
+            "title": "Backend Status",
+            "default": "rule"
+          },
+          "decision_sources": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Decision Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "day"
+        ],
+        "title": "LiveDayFrame",
+        "description": "Structured daily telemetry frame emitted to viewers and persisted to frames.jsonl."
+      },
+      "LockCaseFileRequest": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "LockCaseFileRequest"
+      },
+      "MeasureDeltas": {
+        "properties": {
+          "lives_saved": {
+            "type": "number",
+            "title": "Lives Saved"
+          },
+          "infections_averted": {
+            "type": "number",
+            "title": "Infections Averted"
+          },
+          "attack_rate_reduction_pct": {
+            "type": "number",
+            "title": "Attack Rate Reduction Pct"
+          },
+          "peak_hospital_beds_saved": {
+            "type": "number",
+            "title": "Peak Hospital Beds Saved"
+          },
+          "peak_icu_beds_saved": {
+            "type": "number",
+            "title": "Peak Icu Beds Saved"
+          },
+          "days_in_overflow_averted": {
+            "type": "integer",
+            "title": "Days In Overflow Averted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lives_saved",
+          "infections_averted",
+          "attack_rate_reduction_pct",
+          "peak_hospital_beds_saved",
+          "peak_icu_beds_saved",
+          "days_in_overflow_averted"
+        ],
+        "title": "MeasureDeltas"
+      },
+      "MeasuresResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id"
+          },
+          "baseline_scenario_id": {
+            "type": "string",
+            "title": "Baseline Scenario Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "has_counterfactual": {
+            "type": "boolean",
+            "title": "Has Counterfactual"
+          },
+          "deltas": {
+            "$ref": "#/components/schemas/MeasureDeltas"
+          },
+          "marginal_resource_value": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Marginal Resource Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "scenario_id",
+          "baseline_scenario_id",
+          "single_run",
+          "replicate_count",
+          "has_counterfactual",
+          "deltas",
+          "marginal_resource_value"
+        ],
+        "title": "MeasuresResponse"
+      },
+      "MemoryLogItem": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "event_type",
+          "details",
+          "summary"
+        ],
+        "title": "MemoryLogItem"
+      },
       "MetricBounds": {
         "properties": {
           "mean": {
@@ -2412,11 +5941,25 @@
             "title": "Mean"
           },
           "ci_lower": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ci Lower"
           },
           "ci_upper": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Ci Upper"
           },
           "std": {
@@ -2433,12 +5976,10 @@
         },
         "type": "object",
         "required": [
-          "mean",
-          "ci_lower",
-          "ci_upper"
+          "mean"
         ],
         "title": "MetricBounds",
-        "description": "Mean and 95% confidence intervals for a scalar summary outcome."
+        "description": "Mean and 95% confidence intervals for a scalar summary outcome.\n\nWhen n_replicates < 30 (or single stochastic run), ci_lower and ci_upper must be None\nto prevent fabricating asymptotic normal confidence intervals without empirical support."
       },
       "MetricsSummary": {
         "properties": {
@@ -2527,6 +6068,199 @@
         ],
         "title": "PackValidationResult",
         "description": "Audit verification report for any pack asset."
+      },
+      "ParameterDescriptor": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "RFC 6901 JSON pointer path"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Human-readable title"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "Physical or scientific unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Scientific definition and guidance"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Type: number | integer | boolean | string",
+            "default": "number"
+          },
+          "bounds": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bounds",
+            "description": "Min, max, and step bounds"
+          },
+          "default_value": {
+            "title": "Default Value",
+            "description": "Baseline default value"
+          },
+          "pack_type": {
+            "type": "string",
+            "title": "Pack Type",
+            "description": "Pack: region | disease | scenario | behavior | run"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "description": "Tier: Basic | Advanced | Expert",
+            "default": "Basic"
+          },
+          "evidence_class": {
+            "type": "string",
+            "title": "Evidence Class",
+            "description": "Evidence class: A | B | C",
+            "default": "C"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Source citation or URL"
+          },
+          "affects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affects",
+            "description": "Affected simulation dimensions"
+          },
+          "calibratable": {
+            "type": "boolean",
+            "title": "Calibratable",
+            "description": "Whether supported by SMC-ABC calibration",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "label",
+          "description",
+          "default_value",
+          "pack_type"
+        ],
+        "title": "ParameterDescriptor",
+        "description": "Schema descriptor for a customizable simulation parameter."
+      },
+      "PopulationSummaryResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "total_agents": {
+            "type": "integer",
+            "title": "Total Agents"
+          },
+          "mean_age": {
+            "type": "number",
+            "title": "Mean Age"
+          },
+          "female_percentage": {
+            "type": "number",
+            "title": "Female Percentage"
+          },
+          "unique_households": {
+            "type": "integer",
+            "title": "Unique Households"
+          },
+          "age_pyramid": {
+            "items": {
+              "$ref": "#/components/schemas/AgePyramidBracket"
+            },
+            "type": "array",
+            "title": "Age Pyramid"
+          },
+          "household_sizes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Household Sizes"
+          },
+          "role_distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Role Distribution"
+          },
+          "routine_distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Routine Distribution"
+          },
+          "income_distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Income Distribution"
+          },
+          "trait_distributions": {
+            "additionalProperties": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Trait Distributions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "total_agents",
+          "mean_age",
+          "female_percentage",
+          "unique_households",
+          "age_pyramid",
+          "household_sizes",
+          "role_distribution",
+          "routine_distribution",
+          "income_distribution",
+          "trait_distributions"
+        ],
+        "title": "PopulationSummaryResponse"
       },
       "RegionSummary": {
         "properties": {
@@ -2651,13 +6385,276 @@
         "title": "RegionSummary",
         "description": "Summary metadata of an installed regional configuration pack."
       },
+      "ResourceBedMetric": {
+        "properties": {
+          "capacity": {
+            "type": "number",
+            "title": "Capacity"
+          },
+          "peak_demand": {
+            "type": "number",
+            "title": "Peak Demand"
+          },
+          "peak_day": {
+            "type": "integer",
+            "title": "Peak Day"
+          },
+          "saturation_pct": {
+            "type": "number",
+            "title": "Saturation Pct"
+          },
+          "days_over_capacity": {
+            "type": "integer",
+            "title": "Days Over Capacity"
+          },
+          "unserved_patients": {
+            "type": "integer",
+            "title": "Unserved Patients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "capacity",
+          "peak_demand",
+          "peak_day",
+          "saturation_pct",
+          "days_over_capacity",
+          "unserved_patients"
+        ],
+        "title": "ResourceBedMetric"
+      },
+      "ResourceEstimate": {
+        "properties": {
+          "scale_agents": {
+            "type": "integer",
+            "title": "Scale Agents",
+            "description": "Targeted agent population size"
+          },
+          "n_replicates": {
+            "type": "integer",
+            "title": "N Replicates",
+            "description": "Stochastic replicate count"
+          },
+          "horizon_days": {
+            "type": "integer",
+            "title": "Horizon Days",
+            "description": "Simulation duration in days"
+          },
+          "behavior_mode": {
+            "type": "string",
+            "title": "Behavior Mode",
+            "description": "Fidelity ladder behavior mode",
+            "default": "rule"
+          },
+          "estimated_memory_mb": {
+            "type": "number",
+            "title": "Estimated Memory Mb",
+            "description": "Estimated peak memory in MB"
+          },
+          "estimated_memory_gb": {
+            "type": "number",
+            "title": "Estimated Memory Gb",
+            "description": "Estimated peak memory in GB"
+          },
+          "estimated_wallclock_seconds": {
+            "type": "number",
+            "title": "Estimated Wallclock Seconds",
+            "description": "Estimated total runtime in seconds"
+          },
+          "throughput_agent_days_per_sec": {
+            "type": "number",
+            "title": "Throughput Agent Days Per Sec",
+            "description": "Throughput rate in agent-days/sec"
+          },
+          "recommended_min_agents": {
+            "type": "integer",
+            "title": "Recommended Min Agents",
+            "description": "Minimum recommended resolution for numerical stability",
+            "default": 50000
+          },
+          "stability_status": {
+            "type": "string",
+            "title": "Stability Status",
+            "description": "STABLE | SUB_CONVERGENT | HIGH_RESOLUTION"
+          },
+          "within_memory_budget": {
+            "type": "boolean",
+            "title": "Within Memory Budget",
+            "description": "Whether execution fits within 11GB budget",
+            "default": true
+          },
+          "estimated_decision_queries": {
+            "type": "integer",
+            "title": "Estimated Decision Queries",
+            "description": "Estimated total individual decision queries",
+            "default": 0
+          },
+          "estimated_input_tokens": {
+            "type": "integer",
+            "title": "Estimated Input Tokens",
+            "description": "Estimated Gemini Decision input tokens",
+            "default": 0
+          },
+          "estimated_cost_usd": {
+            "type": "number",
+            "title": "Estimated Cost Usd",
+            "description": "Estimated total decision cost in USD ($0.10/1M tokens)",
+            "default": 0.0
+          },
+          "estimated_api_calls": {
+            "type": "integer",
+            "title": "Estimated Api Calls",
+            "description": "Estimated batched decision API calls",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "scale_agents",
+          "n_replicates",
+          "horizon_days",
+          "estimated_memory_mb",
+          "estimated_memory_gb",
+          "estimated_wallclock_seconds",
+          "throughput_agent_days_per_sec",
+          "stability_status"
+        ],
+        "title": "ResourceEstimate",
+        "description": "Estimated memory, wallclock time, and stability recommendations."
+      },
+      "ResourceEstimateRequest": {
+        "properties": {
+          "agents": {
+            "type": "integer",
+            "maximum": 2000000.0,
+            "minimum": 100.0,
+            "title": "Agents",
+            "description": "Number of agents",
+            "default": 50000
+          },
+          "days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "description": "Simulation horizon in days",
+            "default": 60
+          },
+          "replicates": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Replicates",
+            "description": "Replicate count",
+            "default": 5
+          },
+          "workers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workers",
+            "description": "Number of concurrent workers"
+          }
+        },
+        "type": "object",
+        "title": "ResourceEstimateRequest"
+      },
+      "RunCard": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id",
+            "description": "Unique simulation run identifier"
+          },
+          "requested_mode": {
+            "type": "string",
+            "title": "Requested Mode",
+            "description": "Requested behavior mode: none | rule | student | decision_model | full_agent"
+          },
+          "active_backend": {
+            "type": "string",
+            "title": "Active Backend",
+            "description": "Active engine or policy backend that executed decisions"
+          },
+          "decision_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Decision Counts",
+            "description": "Decision counts breakdown by backend/source"
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits",
+            "description": "Count of decisions retrieved from cache",
+            "default": 0
+          },
+          "degraded_count": {
+            "type": "integer",
+            "title": "Degraded Count",
+            "description": "Count of degraded decisions when fallback was permitted",
+            "default": 0
+          },
+          "allow_degrade": {
+            "type": "boolean",
+            "title": "Allow Degrade",
+            "description": "Whether degradation was permitted",
+            "default": false
+          },
+          "estimated_cost_usd": {
+            "type": "number",
+            "title": "Estimated Cost Usd",
+            "description": "Estimated API reasoning cost in USD",
+            "default": 0.0
+          },
+          "estimated_latency_ms": {
+            "type": "number",
+            "title": "Estimated Latency Ms",
+            "description": "Total simulation latency in milliseconds",
+            "default": 0.0
+          },
+          "assumed_or_synthetic_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumed Or Synthetic Inputs",
+            "description": "List of uncalibrated or synthetic parameters"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count",
+            "description": "Number of stochastic replicates executed",
+            "default": 1
+          },
+          "trust_tier": {
+            "type": "string",
+            "title": "Trust Tier",
+            "description": "Readiness/validation trust tier",
+            "default": "Tier 3: Uncalibrated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "requested_mode",
+          "active_backend"
+        ],
+        "title": "RunCard",
+        "description": "Provenance and runtime audit record for a simulation execution."
+      },
       "RunCreateRequest": {
         "properties": {
           "region_id": {
             "type": "string",
             "title": "Region Id",
-            "description": "Region identifier",
-            "default": "example_synthetic"
+            "description": "Region identifier"
           },
           "disease_id": {
             "type": "string",
@@ -2668,22 +6665,60 @@
           "scenario_id": {
             "type": "string",
             "title": "Scenario Id",
-            "description": "Scenario pack identifier",
-            "default": "targeted_containment"
+            "description": "Scenario pack identifier (e.g. targeted_containment)"
+          },
+          "behavior_id": {
+            "type": "string",
+            "title": "Behavior Id",
+            "description": "Behavior pack identifier",
+            "default": "default"
           },
           "scale_agents": {
             "type": "integer",
-            "maximum": 50000.0,
+            "maximum": 100000.0,
             "minimum": 100.0,
             "title": "Scale Agents",
             "description": "Synthetic agent population size",
-            "default": 3000
+            "default": 20000
           },
           "behavior_mode": {
             "type": "string",
             "title": "Behavior Mode",
-            "description": "Behavior policy mode: none | rule | llm",
+            "description": "Behavior policy mode: none | rule | student | decision_model | full_agent",
             "default": "rule"
+          },
+          "allow_degrade": {
+            "type": "boolean",
+            "title": "Allow Degrade",
+            "description": "Internal flag for explicit fallback continuation",
+            "default": false
+          },
+          "enable_rumor": {
+            "type": "boolean",
+            "title": "Enable Rumor",
+            "description": "Enable rumor and misinformation dynamics",
+            "default": true
+          },
+          "llm_deep_agents": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Llm Deep Agents",
+            "description": "Number of deep agents receiving individual LLM decisions (D-1)",
+            "default": 500
+          },
+          "max_llm_calls_per_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Llm Calls Per Day",
+            "description": "Optional daily LLM call budget cap"
           },
           "n_replicates": {
             "type": "integer",
@@ -2691,7 +6726,7 @@
             "minimum": 1.0,
             "title": "N Replicates",
             "description": "Number of stochastic replicates",
-            "default": 5
+            "default": 1
           },
           "random_seed": {
             "type": "integer",
@@ -2734,6 +6769,10 @@
           }
         },
         "type": "object",
+        "required": [
+          "region_id",
+          "scenario_id"
+        ],
         "title": "RunCreateRequest",
         "description": "Specification for launching a new simulation run job."
       },
@@ -2798,6 +6837,17 @@
             ],
             "title": "Banner",
             "description": "Banner message (e.g. MOCK DATA warning)"
+          },
+          "run_card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Execution provenance and audit run card"
           }
         },
         "type": "object",
@@ -2864,6 +6914,59 @@
         ],
         "title": "ScenarioSummary",
         "description": "Summary metadata of an intervention scenario pack."
+      },
+      "ShowcaseResidentItem": {
+        "properties": {
+          "agent_id": {
+            "type": "integer",
+            "title": "Agent Id"
+          },
+          "age": {
+            "type": "integer",
+            "title": "Age"
+          },
+          "sex": {
+            "type": "string",
+            "title": "Sex"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "area_id": {
+            "type": "string",
+            "title": "Area Id"
+          },
+          "current_state": {
+            "type": "string",
+            "title": "Current State"
+          },
+          "narrative_bio": {
+            "type": "string",
+            "title": "Narrative Bio"
+          },
+          "key_decision": {
+            "type": "string",
+            "title": "Key Decision"
+          },
+          "story_summary": {
+            "type": "string",
+            "title": "Story Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "age",
+          "sex",
+          "role",
+          "area_id",
+          "current_state",
+          "narrative_bio",
+          "key_decision",
+          "story_summary"
+        ],
+        "title": "ShowcaseResidentItem"
       },
       "SimulationRequest": {
         "properties": {
@@ -2987,6 +7090,17 @@
         "title": "SpatialOutput",
         "description": "Geographic distribution of transmission across regional sub-areas."
       },
+      "StepRequest": {
+        "properties": {
+          "n_days": {
+            "type": "integer",
+            "title": "N Days",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "title": "StepRequest"
+      },
       "TimeSeriesData": {
         "properties": {
           "job_id": {
@@ -3094,6 +7208,25 @@
         "title": "TimeSeriesData",
         "description": "Temporal trajectory telemetry for states, demand, and compliance."
       },
+      "UpdateSectionRequest": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          },
+          "user": {
+            "type": "string",
+            "title": "User",
+            "default": "health_authority_officer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "UpdateSectionRequest"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -3198,6 +7331,104 @@
         },
         "type": "object",
         "title": "WhatIfRequest"
+      },
+      "WhereWhenResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "first_hit_area": {
+            "type": "string",
+            "title": "First Hit Area"
+          },
+          "first_hit_day": {
+            "type": "integer",
+            "title": "First Hit Day"
+          },
+          "arrival_sequence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Arrival Sequence"
+          },
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/AreaWhereWhenItem"
+            },
+            "type": "array",
+            "title": "Areas"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "single_run",
+          "replicate_count",
+          "first_hit_area",
+          "first_hit_day",
+          "arrival_sequence",
+          "areas"
+        ],
+        "title": "WhereWhenResponse"
+      },
+      "WhyResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "single_run": {
+            "type": "boolean",
+            "title": "Single Run"
+          },
+          "replicate_count": {
+            "type": "integer",
+            "title": "Replicate Count"
+          },
+          "behavior_trajectories": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Behavior Trajectories"
+          },
+          "rumor_trajectories": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Rumor Trajectories"
+          },
+          "fatigue_metric": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Fatigue Metric"
+          },
+          "showcase_residents": {
+            "items": {
+              "$ref": "#/components/schemas/ShowcaseResidentItem"
+            },
+            "type": "array",
+            "title": "Showcase Residents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "single_run",
+          "replicate_count",
+          "behavior_trajectories",
+          "rumor_trajectories",
+          "fatigue_metric",
+          "showcase_residents"
+        ],
+        "title": "WhyResponse"
       }
     }
   }

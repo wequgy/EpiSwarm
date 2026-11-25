@@ -10,11 +10,14 @@ import {
   JobListResponse,
   JobRecord,
   LiveDayFrame,
+  LimitsResponse,
   PackValidationResult,
+  PreflightResult,
   ProblemDetail,
   RegionSummary,
   RunCreateRequest,
   RunCard,
+  RunnerStatePayload,
   RunSummary,
   ScenarioSummary,
   SpatialOutput,
@@ -123,19 +126,61 @@ export const api = {
   whatIfAnalysis: (req: CompareRequest) =>
     request<CompareResponse>('/what-if', { method: 'POST', body: JSON.stringify(req) }),
 
-  // v2 Live Simulation Endpoints
-  getLiveFrames: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/frames`).then((r) => r.json() as Promise<LiveDayFrame[]>),
+  // v2 Unified Live Simulation & Preflight Endpoints (Phase R5-D)
+  getLimits: () =>
+    fetch('/api/v2/limits').then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch limits`);
+      return r.json() as Promise<LimitsResponse>;
+    }),
+  preflightLLM: (mode: string, refresh = false) =>
+    fetch(`/api/v2/llm/preflight?mode=${encodeURIComponent(mode)}&refresh=${refresh}`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Preflight request failed`);
+      return r.json() as Promise<PreflightResult>;
+    }),
+  launchV2Run: async (req: RunCreateRequest): Promise<JobRecord> => {
+    const response = await fetch('/api/v2/runs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    });
+    if (!response.ok) {
+      let problem: any;
+      try {
+        problem = await response.json();
+      } catch {
+        // not JSON
+      }
+      const message = problem?.detail || `HTTP ${response.status}: ${response.statusText}`;
+      throw new ApiError(message, response.status, problem);
+    }
+    return response.json();
+  },
+  getRunState: (jobId: string) =>
+    fetch(`/api/v2/runs/${jobId}/state`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch run state`);
+      return r.json() as Promise<RunnerStatePayload>;
+    }),
+  getLiveFrames: (jobId: string, since = 0) =>
+    fetch(`/api/v2/runs/${jobId}/frames?since=${since}`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch frames`);
+      return r.json() as Promise<LiveDayFrame[]>;
+    }),
   stepLiveRun: (jobId: string, nDays = 1) =>
     fetch(`/api/v2/runs/${jobId}/step`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ n_days: nDays }),
-    }).then((r) => r.json() as Promise<LiveDayFrame[]>),
+    }).then((r) => r.json()),
   pauseLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/pause`, { method: 'POST' }).then((r) => r.json()),
+    fetch(`/api/v2/runs/${jobId}/pause`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
   resumeLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/resume`, { method: 'POST' }).then((r) => r.json()),
+    fetch(`/api/v2/runs/${jobId}/resume`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+  stopLiveRun: (jobId: string) =>
+    fetch(`/api/v2/runs/${jobId}/stop`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+  retryLiveRun: (jobId: string) =>
+    fetch(`/api/v2/runs/${jobId}/retry`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+  continueRuleLiveRun: (jobId: string) =>
+    fetch(`/api/v2/runs/${jobId}/continue-rule`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
   injectLiveIntervention: (jobId: string, action: any) =>
     fetch(`/api/v2/runs/${jobId}/inject`, {
       method: 'POST',

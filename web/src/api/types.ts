@@ -97,14 +97,83 @@ export interface RunCreateRequest {
   region_id?: string;
   disease_id?: string;
   scenario_id?: string;
+  behavior_id?: string;
   scale_agents?: number;
   behavior_mode?: 'none' | 'rule' | 'student' | 'decision_model' | 'full_agent' | 'llm';
   allow_degrade?: boolean;
+  enable_rumor?: boolean;
+  llm_deep_agents?: number;
+  max_llm_calls_per_day?: number | null;
   n_replicates?: number;
   random_seed?: number;
   horizon_days?: number | null;
   pause_at_day?: number | null;
   use_mock?: boolean;
+}
+
+export interface LimitsResponse {
+  min_agents: number;
+  max_agents: number;
+  default_agents: number;
+  min_horizon: number;
+  max_horizon: number;
+  default_horizon: number;
+  min_replicates: number;
+  max_replicates: number;
+  default_deep_agents: number;
+  max_deep_agents: number;
+  checkpoint_interval_days: number;
+}
+
+export interface PreflightResult {
+  ok: boolean;
+  mode: string;
+  backend?: string;
+  latency_ms: number;
+  model: string;
+  error_code?: string | null;
+  message: string;
+  remediation: string;
+  checked_at: string;
+  key_present: boolean;
+  backends?: Record<string, any>;
+}
+
+export type RunnerStateName =
+  | 'created'
+  | 'preflighting'
+  | 'preparing'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'failed'
+  | 'stopped'
+  | 'backend_error';
+
+export interface DecisionSources {
+  llm_individual?: number;
+  llm_cohort?: number;
+  cache_llm?: number;
+  rule_explicit?: number;
+  degraded?: number;
+  backend?: string;
+  model?: string;
+  llm_latency_ms?: number;
+}
+
+export interface RunnerStatePayload {
+  job_id: string;
+  state: RunnerStateName;
+  reason: string;
+  current_day: number;
+  total_days: number;
+  progress: number;
+  user_paused: boolean;
+  error?: string | null;
+  decision_sources?: DecisionSources;
+  backend: string;
+  model?: string;
+  created_at?: string;
 }
 
 export interface JobRecord {
@@ -295,22 +364,25 @@ export interface ProblemDetail {
   status: number;
   detail: string;
   instance?: string | null;
+  error_code?: string | null;
+  remediation?: string | null;
   invalid_params?: Array<{ name: string; reason: string; type: string }> | null;
 }
 
 export interface LiveDayFrame {
   job_id: string;
   day: number;
-  date_iso: string;
-  execution_state: 'running' | 'paused' | 'completed' | 'failed';
+  date_iso?: string | null;
+  execution_state: RunnerStateName;
   global_counts: Record<string, number>;
   area_metrics: Record<string, {
     active_infections: number;
     new_infections_today: number;
     prevalence_rate: number;
+    incidence_rate?: number;
     mean_compliance: number;
   }>;
-  hospital_status: Record<string, {
+  hospital_status?: Record<string, {
     hospital_id: string;
     acute_beds_occupied: number;
     acute_capacity: number;
@@ -318,17 +390,19 @@ export interface LiveDayFrame {
     icu_capacity: number;
     is_breached: boolean;
     unserved_today: number;
-  }>;
-  effective_r: number;
+  }> | null;
+  effective_r?: number | null;
+  effective_r_status?: string;
   cumulative_deaths: number;
   active_measures: string[];
   narrative_events: Array<{ severity: 'info' | 'warning' | 'critical'; message: string }>;
-  commuter_flows?: Array<{ from: string; to: string; volume: number }>;
+  commuter_flows?: Array<{ from: string; to: string; volume: number; share?: number }>;
   sampled_agents?: Array<{ id: number; home_area: string; work_area: string; state: string }>;
   wall_time_sec: number;
   agent_days_per_sec: number;
   decisions_per_sec: number;
   backend_status: string;
+  decision_sources?: DecisionSources;
 }
 
 // Stage T-D: Population and Agent Explorer Types
