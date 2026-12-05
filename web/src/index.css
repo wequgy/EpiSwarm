@@ -16,6 +16,7 @@
     --color-surface: #FFFFFF;
     --color-surface-secondary: #EFEFF6;
     --color-border: #DCD8E8;
+    --color-focus: #494AA8;
     --color-muted: #5C596B;
 
     --color-success: #1E7A60;
@@ -45,6 +46,40 @@
 }
 
 @layer components {
+  .workspace-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 0.25rem;
+    padding-block-start: 0.5rem;
+  }
+
+  .workspace-nav {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    overflow-x: auto;
+    min-height: 2.75rem;
+  }
+
+  .workspace-header :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
+  }
+
+  @media (min-width: 1024px) {
+    .workspace-header {
+      display: flex;
+      height: 3.5rem;
+      padding-block-start: 0;
+    }
+
+    .workspace-nav {
+      height: 100%;
+      gap: 0.25rem;
+    }
+  }
+
   .surface-hero-dark {
     background: radial-gradient(circle at 86% 18%, rgba(190, 245, 77, 0.16), transparent 46%),
       radial-gradient(circle at 12% 88%, rgba(138, 139, 254, 0.20), transparent 54%),

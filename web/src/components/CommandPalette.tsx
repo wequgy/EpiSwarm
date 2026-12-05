@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { runLink } from './runNavigation';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Sliders,
@@ -26,17 +27,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const openView = (path: string) => navigate(runLink(path, search.get('jobId')));
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        if (isOpen) {
-          onClose();
-        } else {
-          // Open
-        }
-      }
       if (e.key === 'Escape' && isOpen) {
         onClose();
       }
@@ -48,19 +43,19 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   if (!isOpen) return null;
 
   const items = [
-    { label: 'Mode: Case File (Authority Intake)', category: 'Modes', icon: FileText, action: () => navigate('/case-file') },
-    { label: 'Mode: Simulate (Live Stage)', category: 'Modes', icon: Play, action: () => navigate('/simulate') },
-    { label: 'Mode: Insights & Policy Optimization', category: 'Modes', icon: BarChart2, action: () => navigate('/insights') },
-    { label: 'Demo: London Wave 1 Benchmark', category: 'Case Files', icon: Layers, action: () => navigate('/case-file?case=case_london_wave1') },
-    { label: 'Demo: Sandbox Mini-City (Fast Tests)', category: 'Case Files', icon: Layers, action: () => navigate('/case-file?case=case_sandbox') },
-    { label: 'Insights: Trajectories & Ribbons', category: 'Insights', icon: BarChart2, action: () => navigate('/insights?tab=trajectories') },
-    { label: 'Insights: Spatial Diorama & Arrival Times', category: 'Insights', icon: Layers, action: () => navigate('/insights?tab=spatial') },
-    { label: 'Insights: Hospital & ICU Bed Demand', category: 'Insights', icon: Hospital, action: () => navigate('/insights?tab=capacity') },
-    { label: 'Insights: Vulnerability & Demographic Equity', category: 'Insights', icon: BarChart2, action: () => navigate('/insights?tab=equity') },
-    { label: 'Insights: Counterfactual Compare & Branching', category: 'Insights', icon: GitBranch, action: () => navigate('/insights?tab=compare') },
-    { label: 'Insights: Pareto Frontier & Optimization', category: 'Insights', icon: Sliders, action: () => navigate('/insights?tab=pareto') },
-    { label: 'Insights: AI Policy Advisor Chat', category: 'Insights', icon: FileText, action: () => navigate('/insights?tab=advisor') },
-    { label: 'Insights: Calibration Studio (SMC-ABC)', category: 'Insights', icon: Sliders, action: () => navigate('/insights?tab=calibration') },
+    { label: 'Mode: Case File (Authority Intake)', category: 'Modes', icon: FileText, action: () => openView('/case-file') },
+    { label: 'Mode: Simulate (Live Stage)', category: 'Modes', icon: Play, action: () => openView('/simulate') },
+    { label: 'Mode: Insights & Policy Optimization', category: 'Modes', icon: BarChart2, action: () => openView('/insights') },
+    { label: 'Demo: London Wave 1 Benchmark', category: 'Case Files', icon: Layers, action: () => openView('/case-file?case=case_london_wave1') },
+    { label: 'Demo: Sandbox Mini-City (Fast Tests)', category: 'Case Files', icon: Layers, action: () => openView('/case-file?case=case_sandbox') },
+    { label: 'Insights: Trajectories & Ribbons', category: 'Insights', icon: BarChart2, action: () => openView('/insights?tab=trajectories') },
+    { label: 'Insights: Spatial Diorama & Arrival Times', category: 'Insights', icon: Layers, action: () => openView('/insights?tab=spatial') },
+    { label: 'Insights: Hospital & ICU Bed Demand', category: 'Insights', icon: Hospital, action: () => openView('/insights?tab=capacity') },
+    { label: 'Insights: Vulnerability & Demographic Equity', category: 'Insights', icon: BarChart2, action: () => openView('/insights?tab=equity') },
+    { label: 'Insights: Counterfactual Compare & Branching', category: 'Insights', icon: GitBranch, action: () => openView('/insights?tab=compare') },
+    { label: 'Insights: Pareto Frontier & Optimization', category: 'Insights', icon: Sliders, action: () => openView('/insights?tab=pareto') },
+    { label: 'Insights: AI Policy Advisor Chat', category: 'Insights', icon: FileText, action: () => openView('/insights?tab=advisor') },
+    { label: 'Insights: Calibration Studio (SMC-ABC)', category: 'Insights', icon: Sliders, action: () => openView('/insights?tab=calibration') },
     { label: 'Trust & Data: Empirical Validation & Ledger', category: 'Trust & Data', icon: Shield, action: () => { onClose(); onOpenTrustDrawer(); } },
   ];
 

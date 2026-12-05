@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useSearchParams } from 'react-router-dom';
 import { TopBar } from './TopBar';
 import { CommandPalette } from './CommandPalette';
@@ -11,6 +11,17 @@ export const Layout: React.FC = () => {
   const [searchParams] = useSearchParams();
   const activeJobId = searchParams.get('jobId');
   const trust = useTrustStatus(activeJobId);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsCommandPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   return (
     <div

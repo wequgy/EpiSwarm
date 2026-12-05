@@ -61,20 +61,18 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   const response = await fetch(url, { ...options, headers });
+  return readJson<T>(response);
+}
+
+async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    let problem: ProblemDetail | undefined;
-    try {
-      const data = await response.json();
-      if (data && typeof data === 'object' && 'title' in data && 'status' in data) {
-        problem = data as ProblemDetail;
-      }
-    } catch {
-      // not JSON
-    }
-    const message = problem?.detail || `HTTP ${response.status}: ${response.statusText}`;
+    const body = await response.json().catch(() => null);
+    const message = typeof body?.detail === 'string'
+      ? body.detail
+      : `HTTP ${response.status}: ${response.statusText}`;
+    const problem = body?.title && body?.status ? body as ProblemDetail : undefined;
     throw new ApiError(message, response.status, problem);
   }
-
   return response.json();
 }
 
@@ -171,29 +169,29 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ n_days: nDays }),
-    }).then((r) => r.json()),
+    }).then(readJson),
   pauseLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/pause`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+    fetch(`/api/v2/runs/${jobId}/pause`, { method: 'POST' }).then(readJson<RunnerStatePayload>),
   resumeLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/resume`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+    fetch(`/api/v2/runs/${jobId}/resume`, { method: 'POST' }).then(readJson<RunnerStatePayload>),
   stopLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/stop`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+    fetch(`/api/v2/runs/${jobId}/stop`, { method: 'POST' }).then(readJson<RunnerStatePayload>),
   retryLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/retry`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+    fetch(`/api/v2/runs/${jobId}/retry`, { method: 'POST' }).then(readJson<RunnerStatePayload>),
   continueRuleLiveRun: (jobId: string) =>
-    fetch(`/api/v2/runs/${jobId}/continue-rule`, { method: 'POST' }).then((r) => r.json() as Promise<RunnerStatePayload>),
+    fetch(`/api/v2/runs/${jobId}/continue-rule`, { method: 'POST' }).then(readJson<RunnerStatePayload>),
   injectLiveIntervention: (jobId: string, action: any) =>
     fetch(`/api/v2/runs/${jobId}/inject`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action }),
-    }).then((r) => r.json()),
+    }).then(readJson),
   branchLiveRun: (jobId: string, req: { branch_job_id: string; checkpoint_day?: number; overrides?: any }) =>
     fetch(`/api/v2/runs/${jobId}/branch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
-    }).then((r) => r.json()),
+    }).then(readJson),
 
   // v2 Population & Agent Explorer Endpoints (Stage T-D)
   getAgents: (jobId: string, params: AgentFilterParams = {}) => {

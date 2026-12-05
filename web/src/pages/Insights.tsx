@@ -53,8 +53,7 @@ export const Insights: React.FC = () => {
   const navigate = useNavigate();
 
   const rawTab = searchParams.get('tab') || 'where-when';
-  const effectiveTab = TAB_MAPPING[rawTab] || rawTab;
-  const [activeTab, setActiveTab] = useState<string>(effectiveTab);
+  const activeTab = TAB_MAPPING[rawTab] || rawTab;
 
   // Inspector modal state
   const [inspectAgentId, setInspectAgentId] = useState<number | null>(null);
@@ -84,17 +83,19 @@ export const Insights: React.FC = () => {
     .filter((j) => j.status === 'COMPLETED' && !j.is_mock)
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
-  const defaultRunId = searchParams.get('jobId') || completedRuns[0]?.job_id || '';
-  const [selectedRunId, setSelectedRunId] = useState<string>(defaultRunId);
-  const activeRunId = selectedRunId || defaultRunId;
+  const selectedJobId = searchParams.get('jobId');
+  const latestRunId = completedRuns[0]?.job_id;
+  const activeRunId = selectedJobId || latestRunId || '';
 
   useEffect(() => {
-    if (!selectedRunId && completedRuns.length > 0) {
-      setSelectedRunId(completedRuns[0].job_id);
+    if (!selectedJobId && latestRunId) {
+      const next = new URLSearchParams(searchParams);
+      next.set('jobId', latestRunId);
+      setSearchParams(next, { replace: true });
     }
-  }, [completedRuns, selectedRunId]);
+  }, [selectedJobId, latestRunId, searchParams, setSearchParams]);
 
-  const activeJob = completedRuns.find((j) => j.job_id === activeRunId) || completedRuns[0];
+  const activeJob = completedRuns.find((job) => job.job_id === activeRunId);
 
   // Specific 6 Decision-Support Queries
   const { data: whereWhenData, isLoading: loadingWhereWhen } = useQuery({
@@ -177,7 +178,11 @@ export const Insights: React.FC = () => {
               <DarkSelect
                 ariaLabel="Select Completed Run"
                 value={activeRunId}
-                onValueChange={(val) => setSelectedRunId(val)}
+                onValueChange={(jobId) => {
+                  const next = new URLSearchParams(searchParams);
+                  next.set('jobId', jobId);
+                  setSearchParams(next);
+                }}
                 className="max-w-[340px] h-8 rounded-full"
                 options={completedRuns.map((j) => ({
                   value: j.job_id,
@@ -188,7 +193,7 @@ export const Insights: React.FC = () => {
             </div>
 
             {/* Single Run / Replicate Badge */}
-            {isSingleRun ? (
+            {!activeJob ? null : isSingleRun ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24]" />
                 Single Run &mdash; CIs omitted
@@ -227,7 +232,6 @@ export const Insights: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => {
-                  setActiveTab(tab.id);
                   setSearchParams({ tab: tab.id, jobId: activeRunId });
                 }}
                 className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-left text-xs transition cursor-pointer whitespace-nowrap lg:whitespace-normal border ${

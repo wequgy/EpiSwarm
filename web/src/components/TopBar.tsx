@@ -1,4 +1,5 @@
 import React from 'react';
+import { runLink } from './runNavigation';
 import { NavLink, useLocation } from 'react-router-dom';
 import { FileText, Play, BarChart3, Search, Shield, Users, SlidersHorizontal } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   demoLabel = 'SYNTHETIC / DEMO',
 }) => {
   const location = useLocation();
+  const jobId = new URLSearchParams(location.search).get('jobId');
 
   const navLinks = [
     { to: '/case-file', label: 'Cases', icon: FileText },
@@ -28,10 +30,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   ];
 
   return (
-    <header className="h-14 bg-white/85 backdrop-blur-md border-b border-[#E2DFEC] sticky top-0 z-40 px-5 md:px-7 flex items-center justify-between">
+    <header className="workspace-header bg-white/85 backdrop-blur-md border-b border-[#E2DFEC] sticky top-0 z-40 px-3 sm:px-5 md:px-7 justify-between">
       {/* Brand + 5-Workspace Nav */}
-      <div className="flex items-center gap-7 h-full">
-        <NavLink to="/case-file" className="flex items-center gap-2.5 group shrink-0">
+      <div className="contents lg:flex lg:items-center lg:gap-7 lg:h-full">
+        <NavLink to={runLink('/case-file', jobId)} className="flex items-center gap-2.5 group shrink-0">
           <div className="w-7 h-7 rounded-lg bg-[#0F0F0F] flex items-center justify-center text-[#BEF54D] transition-transform group-hover:scale-105">
             <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9">
               <circle cx="5.5" cy="10" r="2.2" />
@@ -48,7 +50,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
         </NavLink>
 
-        <nav aria-label="Primary Workspaces" className="flex items-center gap-1 h-full">
+        <nav aria-label="Primary Workspaces" className="workspace-nav">
           {navLinks.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -56,7 +58,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             return (
               <NavLink
                 key={item.to}
-                to={item.to}
+                to={runLink(item.to, jobId)}
                 className={`relative h-full inline-flex items-center gap-1.5 px-3 text-xs font-medium transition-colors ${
                   isActive ? 'text-[#0F0F0F] font-semibold' : 'text-[#5C596B] hover:text-[#0F0F0F]'
                 }`}

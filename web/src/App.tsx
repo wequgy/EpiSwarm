@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { runLink } from './components/runNavigation';
 import { Layout } from './components/Layout';
 
 const CaseFile = lazy(() => import('./pages/CaseFile').then((m) => ({ default: m.CaseFile })));
@@ -17,6 +18,12 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function LegacyRoute({ to }: { to: string }) {
+  const { id } = useParams();
+  const [search] = useSearchParams();
+  return <Navigate replace to={runLink(to, id ?? search.get('jobId'))} />;
+}
 
 export const App: React.FC = () => {
   return (
@@ -35,21 +42,21 @@ export const App: React.FC = () => {
             <Route path="settings" element={<Settings />} />
 
             {/* Seamless Legacy Parity Aliases */}
-            <Route path="runs" element={<Navigate to="/simulate" replace />} />
-            <Route path="results/:id" element={<Navigate to="/insights" replace />} />
-            <Route path="capacity" element={<Navigate to="/insights?tab=capacity" replace />} />
-            <Route path="spatial" element={<Navigate to="/insights?tab=spatial" replace />} />
-            <Route path="equity" element={<Navigate to="/insights?tab=equity" replace />} />
-            <Route path="compare" element={<Navigate to="/insights?tab=compare" replace />} />
-            <Route path="optimization" element={<Navigate to="/insights?tab=pareto" replace />} />
-            <Route path="advisor" element={<Navigate to="/insights?tab=advisor" replace />} />
-            <Route path="validation" element={<Navigate to="/insights?tab=calibration" replace />} />
-            <Route path="evidence" element={<Navigate to="/insights?tab=calibration" replace />} />
-            <Route path="regions" element={<Navigate to="/case-file" replace />} />
-            <Route path="diseases" element={<Navigate to="/case-file" replace />} />
-            <Route path="scenarios" element={<Navigate to="/case-file" replace />} />
-            <Route path="behaviors" element={<Navigate to="/insights?tab=behavior" replace />} />
-            <Route path="builder" element={<Navigate to="/case-file" replace />} />
+            <Route path="runs" element={<LegacyRoute to="/simulate" />} />
+            <Route path="results/:id" element={<LegacyRoute to="/insights" />} />
+            <Route path="capacity" element={<LegacyRoute to="/insights?tab=capacity" />} />
+            <Route path="spatial" element={<LegacyRoute to="/insights?tab=spatial" />} />
+            <Route path="equity" element={<LegacyRoute to="/insights?tab=equity" />} />
+            <Route path="compare" element={<LegacyRoute to="/insights?tab=compare" />} />
+            <Route path="optimization" element={<LegacyRoute to="/insights?tab=pareto" />} />
+            <Route path="advisor" element={<LegacyRoute to="/insights?tab=advisor" />} />
+            <Route path="validation" element={<LegacyRoute to="/insights?tab=calibration" />} />
+            <Route path="evidence" element={<LegacyRoute to="/insights?tab=calibration" />} />
+            <Route path="regions" element={<LegacyRoute to="/case-file" />} />
+            <Route path="diseases" element={<LegacyRoute to="/case-file" />} />
+            <Route path="scenarios" element={<LegacyRoute to="/case-file" />} />
+            <Route path="behaviors" element={<LegacyRoute to="/insights?tab=behavior" />} />
+            <Route path="builder" element={<LegacyRoute to="/case-file" />} />
 
             {/* Default Catch-all */}
             <Route path="*" element={<Navigate to="/case-file" replace />} />

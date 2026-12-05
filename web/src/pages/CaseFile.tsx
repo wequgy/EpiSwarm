@@ -290,11 +290,6 @@ export const CaseFile: React.FC = () => {
         n_replicates: formData.replicates || 1,
         use_mock: false,
       });
-      try {
-        if (selectedCaseId) await api.lockCaseFile(selectedCaseId, job.job_id);
-      } catch {
-        // non-blocking
-      }
       navigate(`/simulate?jobId=${job.job_id}`);
     } catch (err: any) {
       setLaunchError(err?.message || 'Unable to start simulation');
@@ -1034,14 +1029,12 @@ export const CaseFile: React.FC = () => {
               <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 flex items-start gap-3 text-xs text-[#0F0F0F]">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-semibold">Case File vs. Run Pack Scope</div>
+                  <div className="font-semibold">Inputs for this pack run</div>
                   <p className="mt-1 leading-relaxed">
-                    These values are saved to the case file, but <code>POST /api/v2/runs</code> uses pack defaults for:{' '}
-                    <strong>
-                      population, acute/ICU beds, R0, incubation, initial compliance, and rumor adoption
-                    </strong>{' '}
-                    (unless compiled via backend <code>case_id</code>). Launching below runs pack{' '}
-                    <code>{formData.regionId}</code> / <code>{formData.diseaseId}</code> / <code>{formData.scenarioId}</code>.
+                    This run uses population, healthcare capacity, disease parameters and initial behaviour from{' '}
+                    <code>{formData.regionId}</code>, <code>{formData.diseaseId}</code> and <code>{formData.scenarioId}</code>.
+                    The launch applies your selected agent count, horizon, replicates and behaviour mode.
+                    Custom case sections stay in the editable case file.
                   </p>
                 </div>
               </div>
@@ -1060,7 +1053,7 @@ export const CaseFile: React.FC = () => {
                   className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#BEF54D] hover:bg-[#AEEC35] disabled:opacity-50 text-[#0F0F0F] font-semibold text-sm transition-colors"
                 >
                   {isLaunching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                  {isLaunching ? 'Launching…' : 'Lock & Launch Simulation'}
+                  {isLaunching ? 'Launching…' : 'Launch pack simulation'}
                 </button>
               </div>
             </div>

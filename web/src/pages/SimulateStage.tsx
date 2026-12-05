@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { runLink } from '../components/runNavigation';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactECharts from 'echarts-for-react';
@@ -346,50 +347,50 @@ export const SimulateStage: React.FC = () => {
   };
 
   // Server-driven control actions
-  const handlePause = async () => {
+  const runControl = async (action: (jobId: string) => Promise<void>) => {
     if (!activeJobId) return;
-    await api.pauseLiveRun(activeJobId);
-    await refreshState();
+    try {
+      await action(activeJobId);
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Run control failed.');
+    }
   };
-  const handleResume = async () => {
-    if (!activeJobId) return;
-    await api.resumeLiveRun(activeJobId);
+  const handlePause = () => runControl(async (jobId) => {
+    await api.pauseLiveRun(jobId);
     await refreshState();
-  };
-  const handleStop = async () => {
-    if (!activeJobId) return;
-    await api.stopLiveRun(activeJobId);
+  });
+  const handleResume = () => runControl(async (jobId) => {
+    await api.resumeLiveRun(jobId);
     await refreshState();
-  };
-  const handleStep = async (nDays: number) => {
-    if (!activeJobId) return;
-    await api.stepLiveRun(activeJobId, nDays);
+  });
+  const handleStop = () => runControl(async (jobId) => {
+    await api.stopLiveRun(jobId);
     await refreshState();
-  };
-  const handleRetry = async () => {
-    if (!activeJobId) return;
-    await api.retryLiveRun(activeJobId);
+  });
+  const handleStep = (nDays: number) => runControl(async (jobId) => {
+    await api.stepLiveRun(jobId, nDays);
+    await refreshState();
+  });
+  const handleRetry = () => runControl(async (jobId) => {
+    await api.retryLiveRun(jobId);
     await refreshState();
     showToast('info', 'Retrying LLM backend...');
-  };
-  const handleContinueRule = async () => {
-    if (!activeJobId) return;
-    await api.continueRuleLiveRun(activeJobId);
+  });
+  const handleContinueRule = () => runControl(async (jobId) => {
+    await api.continueRuleLiveRun(jobId);
     await refreshState();
     showToast('info', `Continued in explicit rule mode from Day ${displayDay} (frames marked degraded).`);
-  };
+  });
 
-  const handleInjectIntervention = async (actionData: any) => {
-    if (!activeJobId) return;
-    await api.injectLiveIntervention(activeJobId, actionData);
+  const handleInjectIntervention = (actionData: any) => runControl(async (jobId) => {
+    await api.injectLiveIntervention(jobId, actionData);
     setInterveneModalOpen(false);
     showToast('success', `Injected ${actionData.name} for Day ${actionData.start_day}.`);
-  };
+  });
 
-  const handleCreateBranch = async () => {
-    if (!activeJobId) return;
+  const handleCreateBranch = () => runControl(async (jobId) => {
     const branchId = `branch_${Date.now().toString(36)}`;
-    await api.branchLiveRun(activeJobId, {
+    await api.branchLiveRun(jobId, {
       branch_job_id: branchId,
       checkpoint_day: displayDay,
       overrides: { name: branchName },
@@ -397,7 +398,7 @@ export const SimulateStage: React.FC = () => {
     setBranchModalOpen(false);
     setSearchParams({ jobId: branchId });
     showToast('success', `Branched counterfactual run ${branchId} from Day ${displayDay}.`);
-  };
+  });
 
   // Derived Telemetry (strictly from frames, NO fake fallbacks)
   const currentFrame: LiveDayFrame | undefined = useMemo(
@@ -595,6 +596,7 @@ export const SimulateStage: React.FC = () => {
       {/* Toast Banner */}
       {toast && (
         <div
+          role={toast.kind === 'error' ? 'alert' : 'status'}
           className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-lg border text-xs font-medium flex items-center gap-3 max-w-md ${toast.kind === 'error'
             ? 'bg-[#F28B95]/15 text-[#B83B47] border-[#F28B95]/30'
             : toast.kind === 'success'
@@ -802,7 +804,7 @@ export const SimulateStage: React.FC = () => {
             <span>Branch Timeline</span>
           </button>
           <span className="hidden sm:inline-block h-5 w-px bg-[#EFEFF6]" />
-          <Link to="/validation">
+          <Link to={runLink('/validation', activeJobId)}>
             <TrustBadge status={valCard?.status} size="sm" />
           </Link>
         </div>
