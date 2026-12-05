@@ -23,12 +23,14 @@ job_manager = JobManager()
 
 
 @router.post("", response_model=JobRecord, status_code=status.HTTP_201_CREATED)
-def launch_run(req: RunCreateRequest, response: Response) -> JobRecord:
-    """Launch an asynchronous simulation job or synchronous mock execution."""
-    job = job_manager.submit_job(req)
+def launch_run(req: RunCreateRequest, response: Response):
+    """Delegate run creation to v2 so validation, preflight, and behavior precedence always apply."""
+    from episwarm.api.v2.live import create_and_start_run
+
+    res = create_and_start_run(req)
     if req.use_mock:
         response.headers["X-EpiSwarm-Mock"] = "true"
-    return job
+    return res
 
 
 @router.get("", response_model=JobListResponse)

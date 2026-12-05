@@ -5,7 +5,7 @@ random_seed: 42
 behavior_mode: none
 
 seeding:
-  area_id: A01
+  area_id: null
   seed_all_areas: false
   initial_cases_per_area: 25
   seeded_state: I_symp

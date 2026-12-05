@@ -10,15 +10,15 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
   const norm = status.toUpperCase();
 
   const sizeClasses = {
-    sm: 'px-2 py-0.5 text-xs',
-    md: 'px-2.5 py-1 text-xs',
-    lg: 'px-3 py-1.5 text-sm',
+    sm: 'px-2.5 py-0.5 text-[11px]',
+    md: 'px-3 py-1 text-xs',
+    lg: 'px-3.5 py-1.5 text-sm',
   }[size];
 
   if (norm.includes('UNVALIDATED')) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-rose-100 text-rose-800 border border-rose-300 ${sizeClasses}`}>
-        <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#FDEEEF] text-[#C24150] border border-[#F2BCC1] ${sizeClasses}`}>
+        <ShieldAlert className="w-3.5 h-3.5" />
         UNVALIDATED
       </span>
     );
@@ -26,8 +26,8 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
 
   if (norm.includes('COMPROMISED')) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-purple-100 text-purple-800 border border-purple-300 ${sizeClasses}`}>
-        <ShieldAlert className="w-3.5 h-3.5 text-purple-600" />
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#FDEEEF] text-[#C24150] border border-[#C24150] ${sizeClasses}`}>
+        <ShieldAlert className="w-3.5 h-3.5" />
         COMPROMISED
       </span>
     );
@@ -35,8 +35,8 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
 
   if (norm.includes('VALIDATED') && !norm.includes('PARTIAL') && !norm.includes('UN')) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 ${sizeClasses}`}>
-        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#ECF7F3] text-[#1E7A60] border border-[#BEE3D8] ${sizeClasses}`}>
+        <ShieldCheck className="w-3.5 h-3.5" />
         VALIDATED
       </span>
     );
@@ -44,25 +44,16 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
 
   if (norm.includes('PARTIALLY')) {
     return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-amber-100 text-amber-800 border border-amber-300 ${sizeClasses}`}>
-        <Shield className="w-3.5 h-3.5 text-amber-600" />
-        PARTIALLY VALIDATED
-      </span>
-    );
-  }
-
-  if (norm.includes('MOCK')) {
-    return (
-      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-indigo-100 text-indigo-800 border border-indigo-300 ${sizeClasses}`}>
-        <Shield className="w-3.5 h-3.5 text-indigo-600" />
-        MOCK DATA
+      <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#FFF6E5] text-[#9E6A12] border border-[#F2D59B] ${sizeClasses}`}>
+        <Shield className="w-3.5 h-3.5" />
+        PARTIAL
       </span>
     );
   }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-slate-100 text-slate-800 border border-slate-300 ${sizeClasses}`}>
-      <ShieldAlert className="w-3.5 h-3.5 text-slate-600" />
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#EFEFF6] text-[#5C596B] border border-[#DCD8E8] ${sizeClasses}`}>
+      <Shield className="w-3.5 h-3.5" />
       UNCALIBRATED
     </span>
   );

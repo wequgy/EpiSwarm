@@ -133,6 +133,12 @@ class RunRunner:
                 "decision_sources": last_ds,
                 "backend": backend,
                 "model": last_ds.get("model", backend),
+                "region_loaded": getattr(self, "region_loaded", self.req.region_id),
+                "region_requested": getattr(self, "region_requested", self.req.region_id),
+                "pack_status": getattr(self, "pack_status", "synthetic"),
+                "synthetic": getattr(self, "synthetic", True),
+                "behavior_mode_effective": getattr(self, "behavior_mode_effective", self.req.behavior_mode or "rule"),
+                "behavior_mode_source": getattr(self, "behavior_mode_source", "request" if self.req.behavior_mode else "scenario"),
                 "created_at": self.created_at,
             }
 
@@ -227,47 +233,158 @@ class RunRunner:
             self.reason = "Loading packs and building synthetic population..."
         self._emit({"type": "state", **self.get_state_payload()})
 
-        r_dir = REGIONS_DIR / self.req.region_id
-        if not r_dir.exists():
-            r_dir = REGIONS_DIR / "example_synthetic"
-        self._region_dir = r_dir
+        from episwarm.packs.completeness import get_region_completeness
 
-        d_file = DISEASES_DIR / f"{self.req.disease_id}.yaml"
+        compiled_case: Optional[Dict[str, Any]] = None
+        if getattr(self.req, "case_id", None):
+            from episwarm.service.case_file import CaseFileService
+            cf_svc = CaseFileService()
+            compiled_case = cf_svc.compile_case_file(self.req.case_id)
+            if compiled_case.get("errors"):
+                raise ValueError(f"CaseFile '{self.req.case_id}' validation failed: {compiled_case['errors']}")
+
+        if compiled_case and compiled_case.get("compiled_region_dir"):
+            r_dir = Path(compiled_case["compiled_region_dir"])
+            completeness = {"pack_status": "user_supplied", "synthetic": False, "source": f"case:{self.req.case_id}"}
+            self.region_loaded = f"case:{self.req.case_id}"
+        else:
+            r_dir = REGIONS_DIR / self.req.region_id
+            if not r_dir.exists() or not (r_dir / "region.yaml").exists():
+                raise FileNotFoundError(f"Requested region pack '{self.req.region_id}' does not exist at {r_dir}.")
+            completeness = get_region_completeness(self.req.region_id) or {}
+            self.region_loaded = self.req.region_id
+
+        self._region_dir = r_dir
+        self.region_requested = self.req.region_id
+        self.pack_status = completeness.get("pack_status", "synthetic")
+        self.synthetic = bool(completeness.get("synthetic", True))
+        self.region_completeness = completeness
+
+        req_fields_set = getattr(self.req, "model_fields_set", set())
+        dis_ov = compiled_case.get("disease_overrides", {}) if compiled_case else {}
+        effective_disease_id = self.req.disease_id
+        if dis_ov.get("preset_id") and "disease_id" not in req_fields_set:
+            candidate_d_file = DISEASES_DIR / f"{dis_ov['preset_id']}.yaml"
+            if candidate_d_file.exists():
+                effective_disease_id = str(dis_ov["preset_id"])
+
+        d_file = DISEASES_DIR / f"{effective_disease_id}.yaml"
         if not d_file.exists():
-            d_file = DISEASES_DIR / "respiratory_generic.yaml"
+            raise FileNotFoundError(f"Requested disease pack '{effective_disease_id}' does not exist at {d_file}.")
         with open(d_file, "r", encoding="utf-8") as f:
             d_pack = DiseasePack(**yaml.safe_load(f))
+        if dis_ov:
+            if dis_ov.get("r0") is not None:
+                d_pack.transmission.r0 = float(dis_ov["r0"])
+            if dis_ov.get("incubation_mean_days") is not None:
+                inc_days = float(dis_ov["incubation_mean_days"])
+                for tr in d_pack.transitions:
+                    if tr.from_state == "E" and tr.duration is not None:
+                        tr.duration.mean_days = inc_days
+            if dis_ov.get("infectious_mean_days") is not None:
+                inf_days = float(dis_ov["infectious_mean_days"])
+                for tr in d_pack.transitions:
+                    if tr.from_state in ("I_symp", "I_asymp") and tr.duration is not None:
+                        tr.duration.mean_days = inf_days
         self._d_pack = d_pack
 
         s_file = SCENARIOS_DIR / f"{self.req.scenario_id}.yaml"
         if not s_file.exists():
-            s_file = SCENARIOS_DIR / "targeted_containment.yaml"
+            raise FileNotFoundError(f"Requested scenario pack '{self.req.scenario_id}' does not exist at {s_file}.")
         with open(s_file, "r", encoding="utf-8") as f:
             s_pack = ScenarioPack(**yaml.safe_load(f))
 
+        scen_ov = compiled_case.get("scenario_overrides", {}) if compiled_case else {}
+
         # Seed 0 is valid! Never use `or 42`.
-        seed = self.req.random_seed if self.req.random_seed is not None else 42
+        if "random_seed" in req_fields_set and self.req.random_seed is not None:
+            seed = self.req.random_seed
+        elif scen_ov.get("random_seed") is not None:
+            seed = int(scen_ov["random_seed"])
+        else:
+            seed = self.req.random_seed if self.req.random_seed is not None else 42
         s_pack.random_seed = seed
+
         if self.req.horizon_days is not None:
             s_pack.horizon_days = self.req.horizon_days
-        s_pack.behavior_mode = self.req.behavior_mode
+        elif scen_ov.get("horizon_days") is not None:
+            s_pack.horizon_days = int(scen_ov["horizon_days"])
+
+        if scen_ov.get("interventions"):
+            from episwarm.packs.scenario import InterventionAction
+            compiled_ivs = []
+            for idx, iv_raw in enumerate(scen_ov["interventions"]):
+                if isinstance(iv_raw, InterventionAction):
+                    compiled_ivs.append(iv_raw)
+                elif isinstance(iv_raw, dict):
+                    compiled_ivs.append(
+                        InterventionAction(
+                            name=str(iv_raw.get("name") or f"case_iv_{idx}"),
+                            measure_type=str(iv_raw.get("measure_type") or iv_raw.get("type") or "mask_mandate"),
+                            area_id=str(iv_raw.get("area_id") or "ALL"),
+                            start_day=int(iv_raw.get("start_day", 0)),
+                            end_day=int(iv_raw.get("end_day", s_pack.horizon_days)),
+                            stringency=float(iv_raw.get("stringency", 0.5)),
+                            cost_per_day=float(iv_raw.get("cost_per_day", 1.0)),
+                            parameters=dict(iv_raw.get("parameters") or {}),
+                        )
+                    )
+            if compiled_ivs:
+                s_pack.interventions = compiled_ivs
+
+        if self.req.behavior_mode is not None:
+            effective_bm = self.req.behavior_mode
+            bm_source = "request"
+        elif scen_ov.get("behavior_mode") is not None:
+            effective_bm = str(scen_ov["behavior_mode"])
+            bm_source = "case_file"
+        elif getattr(s_pack, "behavior_mode", None) is not None:
+            effective_bm = s_pack.behavior_mode
+            bm_source = "scenario"
+        else:
+            effective_bm = "rule"
+            bm_source = "default"
+        s_pack.behavior_mode = effective_bm
+        self.behavior_mode_effective = effective_bm
+        self.behavior_mode_source = bm_source
         self._s_pack = s_pack
         self.total_days = s_pack.horizon_days
 
         b_id = getattr(self.req, "behavior_id", "default") or "default"
         b_file = BEHAVIOR_DIR / f"{b_id}.yaml"
         if not b_file.exists():
-            b_file = BEHAVIOR_DIR / "default.yaml"
-        b_pack = None
-        if b_file.exists():
-            with open(b_file, "r", encoding="utf-8") as f:
-                b_pack = BehaviorPack(**yaml.safe_load(f))
+            raise FileNotFoundError(f"Requested behavior pack '{b_id}' does not exist at {b_file}.")
+        with open(b_file, "r", encoding="utf-8") as f:
+            b_pack = BehaviorPack(**yaml.safe_load(f))
+
+        effective_scale = (
+            int(scen_ov["scale_agents"])
+            if (scen_ov.get("scale_agents") is not None and "scale_agents" not in req_fields_set)
+            else self.req.scale_agents
+        )
 
         pop = build_synthetic_population(
             region_dir=r_dir,
-            scale_agents=self.req.scale_agents,
+            scale_agents=effective_scale,
             random_seed=seed,
         )
+
+        config_provenance: Dict[str, Any] = {
+            "case_id": getattr(self.req, "case_id", None),
+            "region_source": f"case_file:{self.req.case_id}" if (compiled_case and compiled_case.get("compiled_region_dir")) else f"region_pack:{self.req.region_id}",
+            "region_loaded": self.region_loaded,
+            "pack_status": self.pack_status,
+            "disease_source": "case_file" if (dis_ov.get("preset_id") and "disease_id" not in req_fields_set and effective_disease_id == str(dis_ov["preset_id"])) else "request",
+            "r0_source": "case_file" if dis_ov.get("r0") is not None else "disease_pack",
+            "incubation_source": "case_file" if dis_ov.get("incubation_mean_days") is not None else "disease_pack",
+            "infectious_source": "case_file" if dis_ov.get("infectious_mean_days") is not None else "disease_pack",
+            "seed_source": "request" if ("random_seed" in req_fields_set and self.req.random_seed is not None) else ("case_file" if scen_ov.get("random_seed") is not None else "default"),
+            "horizon_source": "request" if self.req.horizon_days is not None else ("case_file" if scen_ov.get("horizon_days") is not None else "scenario_pack"),
+            "interventions_source": "case_file" if scen_ov.get("interventions") else "scenario_pack",
+            "behavior_mode_source": bm_source,
+            "scale_agents_source": "case_file" if (scen_ov.get("scale_agents") is not None and "scale_agents" not in req_fields_set) else "request",
+            "effective_scale_agents": effective_scale,
+        }
 
         self.live_run = LiveRun(
             job_id=self.job_id,
@@ -275,14 +392,19 @@ class RunRunner:
             disease_pack=d_pack,
             scenario_pack=s_pack,
             behavior_pack=b_pack,
-            behavior_mode=self.req.behavior_mode,
+            behavior_mode=effective_bm,
             allow_degrade=self.req.allow_degrade,
             enable_rumor=getattr(self.req, "enable_rumor", True),
             deep_agent_count=getattr(self.req, "llm_deep_agents", LIMITS["default_deep_agents"]),
             max_llm_calls_per_day=getattr(self.req, "max_llm_calls_per_day", None),
             storage_dir=self.storage_dir,
             region_dir=str(r_dir),
+            region_requested=self.req.region_id,
+            region_loaded=self.region_loaded,
+            pack_status=self.pack_status,
+            synthetic=self.synthetic,
             checkpoint_interval_days=LIMITS["checkpoint_interval_days"],
+            config_provenance=config_provenance,
         )
 
         with self._lock:
@@ -390,11 +512,10 @@ class RunRunner:
                     return
 
             except Exception as e:
+                from episwarm.ai.config import BackendUnavailable
+
                 err_str = str(e)
-                is_backend_err = any(
-                    kw in err_str.lower()
-                    for kw in ("gemini", "decision", "jev", "ollama", "api", "allow_degrade", "backend", "budget", "timeout", "401", "404", "429", "500")
-                )
+                is_backend_err = isinstance(e, BackendUnavailable)
                 with self._lock:
                     self.user_paused = True
                     self.error = err_str

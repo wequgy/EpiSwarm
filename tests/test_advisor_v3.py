@@ -66,7 +66,7 @@ def test_policy_critic():
 
 
 def test_posterior_ensemble_advisor():
-    pop = build_synthetic_population("regions/example_synthetic", scale_agents=1000, random_seed=42)
+    pop = build_synthetic_population("regions/example_synthetic", scale_agents=5000, random_seed=42)
     with open("diseases/respiratory_generic.yaml", "r", encoding="utf-8") as f:
         dp = DiseasePack(**yaml.safe_load(f))
 
@@ -78,7 +78,8 @@ def test_posterior_ensemble_advisor():
 
     advisor = PosteriorEnsembleAdvisor(pop, dp, ensemble, icu_capacity=500.0)
     author = ScenarioAuthor()
-    sc = author.parse_natural_language_brief("Mandate masks for 45 days starting day 5.")
+    sc = author.parse_natural_language_brief("Mandate masks for 30 days starting day 25.")
+    sc.behavior_mode = "none"
     risk = advisor.evaluate_policy_across_ensemble(sc, n_draws=2)
 
     assert risk.expected_peak_icu > 0.0

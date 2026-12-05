@@ -12,6 +12,7 @@ import json
 import hashlib
 import time
 import threading
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,39 +49,60 @@ class DecisionResult:
 
 
 class AdaptiveRateLimiter:
-    """Adaptive rate limiter with concurrency throttling and backoff on rate limits."""
+    """Adaptive rate limiter with sliding-window TPM pacing and backoff on rate limits."""
 
-    def __init__(self, max_concurrent: int = 4, min_interval_sec: float = 0.05):
+    def __init__(self, max_concurrent: int = 2, min_interval_sec: float = 0.25, tpm_limit: int = 40000):
         self.max_concurrent = max_concurrent
         self.min_interval_sec = min_interval_sec
+        self.tpm_limit = int(os.getenv("GEMINI_TPM_LIMIT", str(tpm_limit)))
         self._lock = threading.Lock()
         self._last_call_time: float = 0.0
         self._current_backoff: float = 0.0
         self._consecutive_success: int = 0
+        self._token_window: deque = deque()
 
-    def acquire(self) -> None:
-        """Throttle requests according to current backoff state and minimum interval."""
-        with self._lock:
-            now = time.time()
-            elapsed = now - self._last_call_time
-            wait_time = max(0.0, self.min_interval_sec + self._current_backoff - elapsed)
-            if wait_time > 0:
-                time.sleep(wait_time)
-            self._last_call_time = time.time()
+    def acquire(self, est_tokens: int = 0) -> None:
+        """Throttle requests according to TPM window, backoff state, and minimum interval."""
+        while True:
+            sleep_for = 0.0
+            with self._lock:
+                now = time.time()
+                # Prune tokens older than 61s
+                while self._token_window and (now - self._token_window[0][0]) > 61.0:
+                    self._token_window.popleft()
+
+                used_tokens = sum(t for _, t in self._token_window)
+                if self.tpm_limit > 0 and est_tokens > 0 and self._token_window and (used_tokens + est_tokens > self.tpm_limit):
+                    oldest_ts = self._token_window[0][0]
+                    sleep_for = max(0.5, 61.5 - (now - oldest_ts))
+                else:
+                    elapsed = now - self._last_call_time
+                    wait_time = max(0.0, self.min_interval_sec + self._current_backoff - elapsed)
+                    if wait_time > 0:
+                        sleep_for = wait_time
+                    else:
+                        self._last_call_time = now
+                        if est_tokens > 0:
+                            self._token_window.append((now, est_tokens))
+                        return
+            time.sleep(min(sleep_for, 10.0))
 
     def record_success(self) -> None:
         """Gradually decrease backoff on consecutive successes."""
         with self._lock:
             self._consecutive_success += 1
             if self._consecutive_success >= 5 and self._current_backoff > 0.0:
-                self._current_backoff = max(0.0, self._current_backoff * 0.75 - 0.01)
+                self._current_backoff = max(0.0, self._current_backoff * 0.75 - 0.05)
                 self._consecutive_success = 0
 
-    def record_throttle(self) -> None:
+    def record_throttle(self, is_rate_limit: bool = False) -> None:
         """Increase backoff when throttling or rate limiting (429) occurs."""
         with self._lock:
             self._consecutive_success = 0
-            self._current_backoff = min(2.0, max(0.2, (self._current_backoff + 0.1) * 2.0))
+            if is_rate_limit:
+                self._current_backoff = min(15.0, max(2.0, self._current_backoff * 2.0 + 2.0))
+            else:
+                self._current_backoff = min(2.0, max(0.2, (self._current_backoff + 0.1) * 2.0))
 
 
 _SENTINEL = object()
@@ -98,8 +120,8 @@ class GeminiDecisionClient:
         timeout_sec: float = 10.0,
         allow_degrade: bool = False,
         budget_cap_usd: Optional[float] = None,
-        max_batch_size: int = 1000,
-        max_concurrency: int = 4,
+        max_batch_size: int = 80,
+        max_concurrency: int = 2,
     ):
         cfg = LLMConfig.from_env()
         if api_key is _SENTINEL:
@@ -111,9 +133,14 @@ class GeminiDecisionClient:
         self.timeout_sec = timeout_sec
         self.allow_degrade = allow_degrade
         self.budget_cap_usd = budget_cap_usd
-        self.max_batch_size = max_batch_size
+        self.max_batch_size = int(os.getenv("GEMINI_MAX_BATCH_SIZE", str(max_batch_size)))
         self.max_concurrency = max_concurrency
-        self.rate_limiter = AdaptiveRateLimiter(max_concurrent=max_concurrency)
+        is_local_test = bool(self.base_url and "127.0.0.1" in self.base_url)
+        self.rate_limiter = AdaptiveRateLimiter(
+            max_concurrent=max_concurrency,
+            min_interval_sec=0.0 if is_local_test else 0.25,
+            tpm_limit=0 if is_local_test else 40000,
+        )
         self.cache_dir = cache_dir or (Path(__file__).resolve().parent.parent.parent.parent / "runs" / "decision_cache")
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -338,11 +365,15 @@ class GeminiDecisionClient:
                 )
 
         retries = 3
+        est_tokens = max(1, (len(input_context) + sum(len(q.get("instructions", "")) for q in questions.values())) // 4 + 25 * len(questions))
+        is_local_test = bool(self.base_url and "127.0.0.1" in self.base_url)
+        retries = 3 if is_local_test else 6
         backoff = 0.25
         for attempt in range(retries):
             t_att = time.perf_counter()
             try:
                 self.rate_limiter.acquire()
+                self.rate_limiter.acquire(est_tokens=est_tokens)
                 response = self._client.decisions.create(
                     model=self.model,
                     input=input_context,
@@ -352,15 +383,22 @@ class GeminiDecisionClient:
                 self.rate_limiter.record_success()
                 return response
             except Exception as e:
-                self.rate_limiter.record_throttle()
                 err_low = str(e).lower()
+                is_rate_limit = ("429" in err_low) or ("rate limit" in err_low) or ("too_many_requests" in err_low)
+                self.rate_limiter.record_throttle(is_rate_limit=is_rate_limit)
                 # Do not retry permanent client/auth/404/malformed errors, or calls already retried internally by SDK
                 if isinstance(e, json.JSONDecodeError) or any(tok in err_low for tok in ("401", "403", "404", "unauthorized", "not found", "api key", "expecting", "response validation", "key must be")):
                     raise e
-                if (time.perf_counter() - t_att) > 4.0 or attempt == retries - 1:
+                if attempt == retries - 1:
                     raise e
-                time.sleep(backoff)
-                backoff *= 2.0
+                if is_rate_limit and not is_local_test:
+                    wait_s = min(60.0, 15.0 * (attempt + 1))
+                    time.sleep(wait_s)
+                else:
+                    if (time.perf_counter() - t_att) > 4.0:
+                        raise e
+                    time.sleep(backoff)
+                    backoff *= 2.0
 
     def _parse_api_response(self, resp: Any, questions: Dict[str, Dict[str, Any]]) -> Dict[str, DecisionResult]:
         out = {}

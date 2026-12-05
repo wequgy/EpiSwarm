@@ -132,15 +132,33 @@ class RumorDynamicsEngine:
         """Compute net behavioral reductions across active topics (Spec 7.4).
 
         Returns:
-            mask_reduction: float32 array in [0.0, 1.0] per agent
-            isolation_reduction: float32 array in [0.0, 1.0] per agent
+            mask_reduction: float32 array in [0.0, 0.90] per agent
+            isolation_reduction: float32 array in [0.0, 0.90] per agent
+        """
+        mask_red, iso_red, _, _ = self.compute_all_distortions()
+        return mask_red, iso_red
+
+    def compute_all_distortions(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Compute all behavioral distortions across active topics (Spec 7.4).
+
+        Returns:
+            (mask_reduction, isolation_reduction, vaccination_reduction, attendance_boost)
         """
         mask_red = np.zeros(self.n_agents, dtype=np.float32)
         iso_red = np.zeros(self.n_agents, dtype=np.float32)
+        vax_red = np.zeros(self.n_agents, dtype=np.float32)
+        att_boost = np.zeros(self.n_agents, dtype=np.float32)
 
         for k, topic in enumerate(self.topics):
             b = self.beliefs[k]
             mask_red += b * float(topic.behavior_effects.mask_reduction)
             iso_red += b * float(topic.behavior_effects.isolation_reduction)
+            vax_red += b * float(topic.behavior_effects.vaccination_reduction)
+            att_boost += b * float(topic.behavior_effects.attendance_boost)
 
-        return np.clip(mask_red, 0.0, 0.90), np.clip(iso_red, 0.0, 0.90)
+        return (
+            np.clip(mask_red, 0.0, 0.90),
+            np.clip(iso_red, 0.0, 0.90),
+            np.clip(vax_red, 0.0, 0.90),
+            np.clip(att_boost, 0.0, 0.90),
+        )

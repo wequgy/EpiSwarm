@@ -70,13 +70,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden">
-        <div className="flex items-center px-4 py-3 border-b border-slate-200 bg-slate-50/50">
-          <Search className="w-5 h-5 text-slate-400 mr-3" />
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-[#0F0F0F]/35 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-[#E2DFEC] overflow-hidden">
+        <div className="flex items-center px-4 py-3 border-b border-[#E2DFEC] bg-[#F8F7FC]">
+          <Search className="w-4 h-4 text-[#5C596B] mr-3" />
           <input
             type="text"
-            className="flex-1 bg-transparent text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none"
+            className="flex-1 bg-transparent text-[#0F0F0F] placeholder:text-[#7C788C] text-sm focus:outline-none"
             placeholder="Search views, parameters, demos, or actions (Ctrl+K)..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -84,7 +84,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           />
           <button
             onClick={onClose}
-            className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-1 rounded-full text-[#5C596B] hover:text-[#0F0F0F] hover:bg-[#EFEFF6] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -92,7 +92,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="max-h-96 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="p-6 text-center text-sm text-slate-500">
+            <div className="p-6 text-center text-sm text-[#5C596B]">
               No results found for "{query}".
             </div>
           ) : (
@@ -105,27 +105,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     item.action();
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left hover:bg-blue-50/70 transition-colors group"
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left hover:bg-[#EFEFF8] transition-colors group"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="p-1.5 rounded-md bg-slate-100 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-600 transition-colors">
+                    <div className="p-1.5 rounded-lg bg-[#F4F3F8] text-[#5C596B] group-hover:bg-[#BEF54D] group-hover:text-[#0F0F0F] transition-colors">
                       <Icon className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="text-sm font-medium text-slate-900 group-hover:text-blue-900">{item.label}</div>
-                      <div className="text-xs text-slate-400">{item.category}</div>
+                      <div className="text-sm font-medium text-[#0F0F0F]">{item.label}</div>
+                      <div className="text-xs text-[#5C596B]">{item.category}</div>
                     </div>
                   </div>
-                  <span className="text-xs text-slate-400 font-mono">Jump ↵</span>
+                  <span className="text-xs text-[#7C788C] font-mono">Jump ↵</span>
                 </button>
               );
             })
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
-          <span>Tip: Press <kbd className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded font-mono">Esc</kbd> to exit</span>
-          <span className="text-blue-600 font-medium">EpiSwarm Studio v2</span>
+        <div className="px-4 py-2 border-t border-[#E2DFEC] bg-[#F8F7FC] flex items-center justify-between text-xs text-[#5C596B]">
+          <span>Tip: Press <kbd className="px-1.5 py-0.5 bg-white border border-[#DCD8E8] text-[#0F0F0F] rounded font-mono">Esc</kbd> to exit</span>
+          <span className="text-[#6E6FF5] font-medium">EpiSwarm Studio</span>
         </div>
       </div>
     </div>

@@ -61,8 +61,12 @@ def calculate_adverse_probability(
                      + theta_alt * (1 - alt_care)
                      + theta_delay * unserved_days
     """
+    # Baseline disease mortality is never inflated when a patient is fully served with zero delay
+    if service_level >= 1.0 and unserved_days <= 0:
+        return float(np.clip(p_served, 0.0, 1.0))
+
     # Safe clipping for baseline probability
-    p_clamped = np.clip(p_served, 1e-6, 1.0 - 1e-6)
+    p_clamped = np.clip(p_served, 1e-6, 1.0 - 1.0e-6)
     logit_served = np.log(p_clamped / (1.0 - p_clamped))
 
     sev_delta = max(0.0, severity_level - config.ref_severity)
@@ -106,7 +110,9 @@ def calculate_adverse_probability_vectorized(
         + config.theta_delay * np.maximum(0, unserved_days)
     )
     logit_adverse = np.clip(logit_adverse, -20.0, 20.0)
-    return (1.0 / (1.0 + np.exp(-logit_adverse))).astype(np.float32)
+    raw_prob = (1.0 / (1.0 + np.exp(-logit_adverse))).astype(np.float32)
+    is_constrained = (service_level < 1.0) | (unserved_days > 0)
+    return np.where(is_constrained, raw_prob, p_served.astype(np.float32)).astype(np.float32)
 
 
 class RegionalResourceSystem:
@@ -118,23 +124,24 @@ class RegionalResourceSystem:
         areas_df: pd.DataFrame,
         area_id_to_int: Dict[str, int],
         unserved_config: Optional[UnservedOutcomeConfig] = None,
-        external_inflow_fraction: float = 0.05
+        external_inflow_fraction: float = 0.05,
+        sampling_ratio: float = 1.0,
     ):
         self.area_id_to_int = area_id_to_int
         self.int_to_area_id = {v: k for k, v in area_id_to_int.items()}
         self.n_areas = len(area_id_to_int)
         self.config = unserved_config or UnservedOutcomeConfig()
         self.external_inflow_fraction = external_inflow_fraction
+        self.sampling_ratio = max(1e-6, float(sampling_ratio))
 
         # Map: area_int -> {resource_id: ResourcePool}
         self.pools: Dict[int, Dict[str, ResourcePool]] = {a: {} for a in range(self.n_areas)}
         self.all_resource_ids: List[str] = []
+        self.has_capacity: bool = False
 
         if resources_df is not None and not resources_df.empty:
             self._parse_resources_df(resources_df)
-        else:
-            # Fallback default generic resource pool
-            self._init_fallback_pools()
+            self.has_capacity = bool(self.all_resource_ids)
 
         # Spatial distance matrix for overflow routing
         self._build_spatial_distances(areas_df)
@@ -155,11 +162,11 @@ class RegionalResourceSystem:
             r_id = str(row.get("resource_id", row.get("category", "default_res"))).strip().lower()
             seen_res.add(r_id)
 
-            nom = float(row.get("nominal", 50.0))
-            low = float(row.get("effective_low", nom * 0.8))
-            high = float(row.get("effective_high", nom * 1.1))
-            cap = float(row.get("upper_cap_of_extra", row.get("upper_cap_extra", nom * 0.3)))
-            restock = float(row.get("restock_rate", 0.0))
+            nom = float(row.get("nominal", 50.0)) / self.sampling_ratio
+            low = float(row.get("effective_low", nom * 0.8 * self.sampling_ratio)) / self.sampling_ratio
+            high = float(row.get("effective_high", nom * 1.1 * self.sampling_ratio)) / self.sampling_ratio
+            cap = float(row.get("upper_cap_of_extra", row.get("upper_cap_extra", nom * 0.3 * self.sampling_ratio))) / self.sampling_ratio
+            restock = float(row.get("restock_rate", 0.0)) / self.sampling_ratio
 
             for aid in target_aids:
                 if r_id in self.pools[aid]:
@@ -182,23 +189,36 @@ class RegionalResourceSystem:
                     )
 
         self.all_resource_ids = sorted(list(seen_res))
-        if not self.all_resource_ids:
-            self._init_fallback_pools()
 
-    def _init_fallback_pools(self):
-        """Default generic resource pool if no data is provided."""
-        res_id = "clinical_bed"
-        self.all_resource_ids = [res_id]
-        for aid in range(self.n_areas):
-            self.pools[aid][res_id] = ResourcePool(
-                resource_id=res_id,
-                nominal=100.0,
-                available=100.0,
-                effective_low=80.0,
-                effective_high=110.0,
-                upper_cap_of_extra=30.0,
-                restock_rate=0.0
-            )
+    @staticmethod
+    def compile_capacity_to_resources_df(region_dir: Any) -> Optional[pd.DataFrame]:
+        """Single resource source of truth: load resources.csv or compile capacity.csv/hospitals.csv."""
+        from pathlib import Path
+        r_dir = Path(region_dir)
+        res_path = r_dir / "resources.csv"
+        if res_path.exists():
+            return pd.read_csv(res_path)
+        cap_path = r_dir / "capacity.csv"
+        if not cap_path.exists():
+            return None
+        cap_df = pd.read_csv(cap_path)
+        if cap_df.empty:
+            return None
+        hosp_path = r_dir / "hospitals.csv"
+        if "hospital_id" in cap_df.columns and "area_id" not in cap_df.columns and hosp_path.exists():
+            h_df = pd.read_csv(hosp_path)
+            if "hospital_id" in h_df.columns and "area_id" in h_df.columns:
+                cap_df["area_id"] = cap_df["hospital_id"].map(h_df.set_index("hospital_id")["area_id"].to_dict())
+        if "resource_id" not in cap_df.columns and "category" in cap_df.columns:
+            cat_map = {
+                "acute": "res_bed",
+                "general": "res_bed",
+                "hospital": "res_bed",
+                "icu": "res_support",
+                "critical": "res_support",
+            }
+            cap_df["resource_id"] = cap_df["category"].astype(str).str.strip().str.lower().map(lambda c: cat_map.get(c, c))
+        return cap_df
 
     def _build_spatial_distances(self, areas_df: pd.DataFrame):
         """Precompute distance matrix and nearest-neighbor routing lists."""
@@ -230,7 +250,7 @@ class RegionalResourceSystem:
             else []
         )
 
-        amount_per_area = action.amount / max(1, len(target_aids))
+        amount_per_area = (action.amount / max(1, len(target_aids))) / self.sampling_ratio
         for aid in target_aids:
             pool = self.pools[aid].get(action.resource_id)
             if pool is None:
@@ -279,6 +299,8 @@ class RegionalResourceSystem:
         n_patients = len(patient_areas)
         if n_patients == 0:
             return np.empty(0, dtype=np.float32), np.empty(0, dtype=np.float32), {}
+        if not self.has_capacity:
+            return np.ones(n_patients, dtype=np.float32), p_served_adverse.astype(np.float32).copy(), {}
 
         service_levels = np.zeros(n_patients, dtype=np.float32)
         adverse_probs = np.zeros(n_patients, dtype=np.float32)

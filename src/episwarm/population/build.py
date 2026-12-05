@@ -1,6 +1,6 @@
 """Structure-of-Arrays (SoA) synthetic population synthesizer with structured life histories (Spec 9 & 5)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union, Any
 import numpy as np
@@ -9,7 +9,6 @@ import yaml
 
 from episwarm.packs.region import RegionPack, RegionMeta
 from episwarm.packs.behavior import BehaviorPack
-from episwarm.population.ipf import run_ipf_2d
 from episwarm.population.households import compose_households
 from episwarm.population.venues import instantiate_venues, assign_venues_and_commute, assign_social_venues
 from episwarm.population.traits import sample_traits, assign_comorbidity_multipliers
@@ -62,6 +61,8 @@ class PopulationSoA:
     # Lookups
     int_to_area_id: Dict[int, str]
     area_id_to_int: Dict[str, int]
+    synthetic_default_venues: bool = False
+    attribute_provenance: Dict[str, str] = field(default_factory=dict)
 
     def get_showcase_profile(self, index: int) -> Dict[str, Any]:
         """Generate a structured, non-hallucinatory narrative profile for a showcase agent (Spec 9)."""
@@ -171,52 +172,98 @@ def build_synthetic_population(
 
     assert area_agent_counts.sum() == scale_agents
 
-    # 3. Demographic attribution (age, sex, occupation)
-    age_df = pd.read_csv(region_dir / "age_structure.csv")
-    age_bands = age_df["age_band"].unique().tolist()
-    age_probs = []
-    age_ranges: Dict[str, Tuple[int, int]] = {
-        "0-4": (0, 4),
-        "5-18": (5, 18),
-        "19-64": (19, 64),
-        "65+": (65, 85)
-    }
-    for b in age_bands:
-        share = float(age_df[age_df["age_band"] == b]["share"].sum())
-        age_probs.append(share)
-    age_probs = np.array(age_probs, dtype=np.float64)
-    age_probs /= age_probs.sum()
-
-    agent_age_bands = rng.choice(len(age_bands), size=scale_agents, p=age_probs)
-    agent_ages = np.zeros(scale_agents, dtype=np.int8)
-    for b_idx, b_name in enumerate(age_bands):
-        mask = (agent_age_bands == b_idx)
-        n_band = int(np.sum(mask))
-        if n_band > 0:
-            low, high = age_ranges.get(b_name, (20, 60))
-            agent_ages[mask] = rng.integers(low, high + 1, size=n_band, dtype=np.int8)
-
-    agent_sexes = rng.integers(0, 2, size=scale_agents, dtype=np.int8)
-
-    agent_occupations = np.zeros(scale_agents, dtype=np.int8)
-    workable_mask = (agent_ages >= 18) & (agent_ages < 65)
-    emp_rate = 0.60
-    if pack.quick_inputs:
-        emp_rate = pack.quick_inputs.employment_rate
-    elif (region_dir / "employment.csv").exists():
-        emp_df = pd.read_csv(region_dir / "employment.csv")
-        emp_rate = float(emp_df["employment_rate"].mean())
-
-    work_indices = np.where(workable_mask)[0]
-    is_employed = rng.random(size=len(work_indices)) < emp_rate
-    employed_indices = work_indices[is_employed]
-    agent_occupations[employed_indices] = rng.choice([1, 2], size=len(employed_indices), p=[0.75, 0.25]).astype(np.int8)
-
+    # Allocate agent areas first so age & sex are sampled per area
     agent_areas = np.empty(scale_agents, dtype=np.int16)
     curr_idx = 0
     for a_int, count in enumerate(area_agent_counts):
         agent_areas[curr_idx:curr_idx + count] = a_int
         curr_idx += count
+
+    # 3. Demographic attribution (per-area, per-sex age structure via parse_age_band_bounds)
+    from episwarm.population.age_bands import parse_age_band_bounds
+
+    age_df = pd.read_csv(region_dir / "age_structure.csv")
+    if age_df.empty:
+        raise ValueError(f"age_structure.csv is empty in {region_dir}")
+
+    # Validate all bands parse cleanly
+    parsed_bounds: Dict[str, Tuple[int, int]] = {}
+    for b_name in age_df["age_band"].astype(str).unique():
+        lo, hi = parse_age_band_bounds(b_name, strict=True)
+        parsed_bounds[b_name] = (lo, min(hi, 100))
+
+    has_area_col = "area_id" in age_df.columns
+    has_sex_col = "sex" in age_df.columns
+
+    agent_ages = np.zeros(scale_agents, dtype=np.int8)
+    agent_sexes = np.zeros(scale_agents, dtype=np.int8)
+
+    for a_int, count in enumerate(area_agent_counts):
+        if count <= 0:
+            continue
+        aid_str = int_to_area_id[a_int]
+        area_mask = (agent_areas == a_int)
+        if has_area_col:
+            sub = age_df[age_df["area_id"].astype(str) == aid_str]
+            if sub.empty:
+                sub = age_df[age_df["area_id"].astype(str) == "ALL"]
+            if sub.empty:
+                raise ValueError(f"Area '{aid_str}' has no rows in {region_dir / 'age_structure.csv'}")
+        else:
+            sub = age_df
+
+        shares = sub["share"].values.astype(np.float64)
+        s_sum = float(shares.sum())
+        if s_sum <= 0.0:
+            raise ValueError(f"Area '{aid_str}' has non-positive age shares in {region_dir / 'age_structure.csv'}")
+        probs = shares / s_sum
+
+        chosen_rows = rng.choice(len(sub), size=count, p=probs)
+        sub_bands = sub["age_band"].astype(str).values[chosen_rows]
+        if has_sex_col:
+            raw_sex = sub["sex"].astype(str).str.strip().str.lower().values[chosen_rows]
+            # 'f', 'female', '1' -> 1; 'm', 'male', '0' -> 0; unknown/all -> 50/50
+            sex_arr = np.where(
+                np.isin(raw_sex, ["f", "female", "1"]),
+                1,
+                np.where(np.isin(raw_sex, ["m", "male", "0"]), 0, rng.integers(0, 2, size=count)),
+            ).astype(np.int8)
+        else:
+            sex_arr = rng.integers(0, 2, size=count, dtype=np.int8)
+        agent_sexes[area_mask] = sex_arr
+
+        ages_area = np.zeros(count, dtype=np.int8)
+        for b_name, (lo, hi) in parsed_bounds.items():
+            bm = (sub_bands == b_name)
+            nb = int(np.sum(bm))
+            if nb > 0:
+                ages_area[bm] = rng.integers(lo, hi + 1, size=nb, dtype=np.int8)
+        agent_ages[area_mask] = ages_area
+
+    agent_occupations = np.zeros(scale_agents, dtype=np.int8)
+    workable_mask = (agent_ages >= 18) & (agent_ages < 65)
+    emp_rate_default = 0.60
+    area_emp_rates: Optional[Dict[int, float]] = None
+    if pack.quick_inputs:
+        emp_rate_default = pack.quick_inputs.employment_rate
+    elif (region_dir / "employment.csv").exists():
+        emp_df = pd.read_csv(region_dir / "employment.csv")
+        emp_rate_default = float(emp_df["employment_rate"].mean())
+        if "area_id" in emp_df.columns:
+            area_emp_rates = {
+                area_id_to_int[str(r["area_id"])]: float(r["employment_rate"])
+                for _, r in emp_df.iterrows()
+                if str(r["area_id"]) in area_id_to_int
+            }
+
+    work_indices = np.where(workable_mask)[0]
+    if area_emp_rates is not None:
+        p_emp = np.array([area_emp_rates.get(int(agent_areas[i]), emp_rate_default) for i in work_indices], dtype=np.float64)
+        is_employed = rng.random(size=len(work_indices)) < p_emp
+    else:
+        is_employed = rng.random(size=len(work_indices)) < emp_rate_default
+    employed_indices = work_indices[is_employed]
+    agent_occupations[employed_indices] = rng.choice([1, 2], size=len(employed_indices), p=[0.75, 0.25]).astype(np.int8)
 
     # 4. Household composition
     target_hh_size = 3.5
@@ -341,6 +388,25 @@ def build_synthetic_population(
     # WFH possibility for service workers
     wfh_possible = (agent_occupations == 1) & (rng.random(size=scale_agents) < 0.40)
 
+    has_sex_split = (
+        "sex" in age_df.columns
+        and any(str(s).strip().upper() in ("M", "MALE", "F", "FEMALE") for s in age_df["sex"].unique())
+    )
+    has_emp_file = (region_dir / "employment.csv").exists()
+    has_comorb_file = (region_dir / "risk_factors.csv").exists() or (region_dir / "comorbidity.csv").exists()
+    has_commute_file = (region_dir / "commute_od.csv").exists()
+    attr_provenance = {
+        "area_population": "SOURCED" if not areas_df.empty else "MISSING",
+        "age": "SOURCED" if not age_df.empty else "ASSUMED",
+        "sex": "SOURCED" if has_sex_split else "ASSUMED_UNIFORM_50_50",
+        "occupation_class": "SOURCED" if has_emp_file else "ASSUMED_DEFAULT_RATE",
+        "household_structure": "ASSUMED_WORKING_ADULT_HEADED",
+        "venues": "SYNTHETIC_DEFAULT" if registry.synthetic_default else "SOURCED",
+        "commute_od": "SOURCED" if has_commute_file else "ASSUMED_LOCAL",
+        "comorbidity": "SOURCED" if has_comorb_file else "MISSING",
+        "psychographic_traits": "SYNTHETIC_GAUSSIAN",
+    }
+
     return PopulationSoA(
         n_agents=scale_agents,
         total_population_represented=total_real_pop,
@@ -375,5 +441,7 @@ def build_synthetic_population(
         alt_care_access=alt_care_access,
         unserved_days=unserved_days,
         int_to_area_id=int_to_area_id,
-        area_id_to_int=area_id_to_int
+        area_id_to_int=area_id_to_int,
+        synthetic_default_venues=bool(registry.synthetic_default),
+        attribute_provenance=attr_provenance,
     )

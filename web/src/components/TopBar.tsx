@@ -1,16 +1,6 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import {
-  FileText,
-  Play,
-  BarChart3,
-  Search,
-  Shield,
-  Layers,
-  Sparkles,
-  Command,
-  Users,
-} from 'lucide-react';
+import { FileText, Play, BarChart3, Search, Shield, Users, SlidersHorizontal } from 'lucide-react';
 
 interface TopBarProps {
   onOpenCommandPalette: () => void;
@@ -23,107 +13,100 @@ interface TopBarProps {
 export const TopBar: React.FC<TopBarProps> = ({
   onOpenCommandPalette,
   onOpenTrustDrawer,
-  trustTier = 'Tier 1: Calibrated',
-  isDemo = true,
-  demoLabel = 'DEMO: London Wave 1',
+  trustTier = 'Uncalibrated',
+  isDemo = false,
+  demoLabel = 'SYNTHETIC / DEMO',
 }) => {
   const location = useLocation();
 
   const navLinks = [
-    { to: '/case-file', label: 'Case File', icon: FileText, desc: 'Intake & Boundaries' },
-    { to: '/simulate', label: 'Simulate', icon: Play, desc: 'Live Canvas Stage' },
-    { to: '/insights', label: 'Insights', icon: BarChart3, desc: 'Outcomes & Advisor' },
-    { to: '/agents', label: 'Agents', icon: Users, desc: 'Population & Resident Dossiers' },
+    { to: '/case-file', label: 'Cases', icon: FileText },
+    { to: '/simulate', label: 'Simulate', icon: Play },
+    { to: '/insights', label: 'Insights', icon: BarChart3 },
+    { to: '/agents', label: 'Agents', icon: Users },
+    { to: '/settings', label: 'System', icon: SlidersHorizontal },
   ];
 
   return (
-    <header className="h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 px-6 flex items-center justify-between transition-all">
-      {/* Brand & Studio Title */}
-      <div className="flex items-center gap-6">
-        <NavLink to="/case-file" className="flex items-center gap-2.5 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
-            <Sparkles className="w-5 h-5" />
+    <header className="h-14 bg-white/85 backdrop-blur-md border-b border-[#E2DFEC] sticky top-0 z-40 px-5 md:px-7 flex items-center justify-between">
+      {/* Brand + 5-Workspace Nav */}
+      <div className="flex items-center gap-7 h-full">
+        <NavLink to="/case-file" className="flex items-center gap-2.5 group shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-[#0F0F0F] flex items-center justify-center text-[#BEF54D] transition-transform group-hover:scale-105">
+            <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <circle cx="5.5" cy="10" r="2.2" />
+              <circle cx="14.5" cy="5.5" r="2.2" />
+              <circle cx="14.5" cy="14.5" r="2.2" />
+              <path d="M7.6 9.1L12.4 6.4M7.6 10.9L12.4 13.6" />
+            </svg>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-900 tracking-tight text-sm">EpiSwarm Studio</span>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/60">v2</span>
-            </div>
-            <div className="text-[11px] text-slate-400 font-medium">Authority Simulation Workbench</div>
+          <div className="flex items-center gap-1.5 leading-none">
+            <span className="font-semibold text-[#0F0F0F] tracking-tight text-sm">EpiSwarm</span>
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#EFEFF6] text-[#5C596B] border border-[#E2DFEC]">
+              Studio
+            </span>
           </div>
         </NavLink>
 
-        {/* 3 Main Modes Navigation */}
-        <nav className="flex items-center p-1 bg-slate-100/80 rounded-xl border border-slate-200/60 gap-1">
+        <nav aria-label="Primary Workspaces" className="flex items-center gap-1 h-full">
           {navLinks.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname.startsWith(item.to) || (item.to === '/case-file' && location.pathname === '/');
+            const isActive =
+              location.pathname.startsWith(item.to) || (item.to === '/case-file' && location.pathname === '/');
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  isActive
-                    ? 'bg-white text-blue-600 shadow-sm shadow-slate-200/50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                className={`relative h-full inline-flex items-center gap-1.5 px-3 text-xs font-medium transition-colors ${
+                  isActive ? 'text-[#0F0F0F] font-semibold' : 'text-[#5C596B] hover:text-[#0F0F0F]'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#0F0F0F]' : 'text-[#7C788C]'}`} strokeWidth={1.75} />
                 <span>{item.label}</span>
+                {isActive && (
+                  <span className="absolute bottom-0 inset-x-1.5 h-[2.5px] bg-[#BEF54D] rounded-t-full shadow-[0_-1px_8px_rgba(190,245,77,0.7)]" />
+                )}
               </NavLink>
             );
           })}
         </nav>
       </div>
 
-      {/* Badges, Command Palette, and Trust Drawer Button */}
-      <div className="flex items-center gap-3">
-        {/* Demo Mode Badge */}
+      {/* Status, Validation & Command Palette */}
+      <div className="flex items-center gap-2">
         {isDemo ? (
-          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300 shadow-xs animate-pulse">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5" />
+          <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#FFF6E5] text-[#9E6A12] border border-[#F2D59B]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#B87914] mr-1.5" />
             {demoLabel}
           </span>
         ) : (
-          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1.5" />
+          <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#ECF7F3] text-[#1E7A60] border border-[#BEE3D8]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1E7A60] mr-1.5" />
             Authority Case File
           </span>
         )}
 
-        {/* Trust Tier Badge */}
         <button
           onClick={onOpenTrustDrawer}
-          className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
-          title="Click to view Validation and Provenance Ledger"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F8F7FC] text-[#0F0F0F] border border-[#DCD8E8] hover:bg-[#EFEFF6] transition-colors cursor-pointer"
+          title="Open Trust, Provenance & Runtime Ledger"
         >
-          <Shield className="w-3.5 h-3.5 mr-1 text-emerald-600" />
-          {trustTier}
+          <Shield className="w-3.5 h-3.5 text-[#6E6FF5]" strokeWidth={1.85} />
+          <span>{trustTier}</span>
         </button>
 
-        {/* Command Palette Trigger */}
         <button
           onClick={onOpenCommandPalette}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200/80 bg-slate-50 text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors text-xs font-medium shadow-2xs"
+          className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-[#DCD8E8] bg-[#F8F7FC] text-[#5C596B] hover:text-[#0F0F0F] hover:bg-[#EFEFF6] transition-colors text-xs"
           title="Quick search (Ctrl+K)"
         >
-          <Search className="w-3.5 h-3.5 text-slate-400" />
-          <span>Search</span>
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded text-slate-500">
+          <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span className="hidden md:inline font-medium">Search</span>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[10px] font-mono bg-white border border-[#E2DFEC] rounded text-[#5C596B]">
             Ctrl+K
           </kbd>
-        </button>
-
-        {/* Trust Drawer Toggle */}
-        <button
-          onClick={onOpenTrustDrawer}
-          className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          title="Open Trust and Data Ledger"
-        >
-          <Shield className="w-4 h-4" />
         </button>
       </div>
     </header>
   );
 };
-

@@ -51,6 +51,12 @@ questions:
       - reduced
       - avoid
     plain_instructions: "Given the current local outbreak level and public advisories, decide whether to attend workplace as usual, reduce presence, or avoid attendance."
+    effect:
+      target: work_attendance
+      option_values:
+        usual: 1.0
+        reduced: 0.5
+        avoid: 0.0
 
   - id: market_visits
     type: choice
@@ -59,6 +65,12 @@ questions:
       - essential_only
       - avoid
     plain_instructions: "Decide your frequency of visiting busy markets and grocery centers."
+    effect:
+      target: community_attendance
+      option_values:
+        usual: 1.0
+        essential_only: 0.5
+        avoid: 0.0
 
   - id: mask_adoption
     type: choice
@@ -67,4 +79,10 @@ questions:
       - crowded_only
       - none
     plain_instructions: "Decide whether to wear a mask in indoor and transit spaces."
+    effect:
+      target: mask_protection
+      option_values:
+        strict: 1.0
+        crowded_only: 0.5
+        none: 0.0
 

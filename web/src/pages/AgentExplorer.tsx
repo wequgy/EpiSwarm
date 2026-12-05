@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import ReactECharts from 'echarts-for-react';
 import { api } from '../api/client';
+import { BASE_LEGEND, BASE_TOOLTIP, BASE_X_AXIS, BASE_Y_AXIS, CHART_PALETTE } from '../lib/chartTheme';
 import {
   AgentFilterParams,
   AgentSummaryItem,
@@ -10,6 +12,8 @@ import {
 } from '../api/types';
 import { AgentDossierModal } from '../components/AgentDossierModal';
 import { AgentComparisonModal } from '../components/AgentComparisonModal';
+import { DarkMetricPanel, FeaturedMetric } from '../components/DarkMetricPanel';
+import { DarkSelect } from '../components/DarkSelect';
 import {
   Users,
   Search,
@@ -30,15 +34,15 @@ import {
 } from 'lucide-react';
 
 const STATE_BADGES: Record<string, { bg: string; text: string; border: string }> = {
-  S: { bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
-  E: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
-  I: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200' },
-  I_symp: { bg: 'bg-rose-100', text: 'text-rose-800', border: 'border-rose-300' },
+  S: { bg: 'bg-[#EFEFF6]', text: 'text-[#4344B5]', border: 'border-[#DCD8E8]' },
+  E: { bg: 'bg-[#EFEFF6]', text: 'text-[#9E6A12]', border: 'border-[#DCD8E8]' },
+  I: { bg: 'bg-[#EFEFF6]', text: 'text-[#C24150]', border: 'border-[#DCD8E8]' },
+  I_symp: { bg: 'bg-[#E6E4F0]', text: 'text-[#C24150]', border: 'border-[#DCD8E8]' },
   I_asymp: { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200' },
-  H: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200' },
-  ICU: { bg: 'bg-red-100', text: 'text-red-900', border: 'border-red-400' },
-  R: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-  D: { bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-300' },
+  H: { bg: 'bg-[#EFEFF6]', text: 'text-[#4344B5]', border: 'border-[#DCD8E8]' },
+  ICU: { bg: 'bg-[#E6E4F0]', text: 'text-[#C24150]', border: 'border-red-400' },
+  R: { bg: 'bg-[#EFEFF6]', text: 'text-[#1E7A60]', border: 'border-[#DCD8E8]' },
+  D: { bg: 'bg-[#EFEFF6]', text: 'text-[#1F1E26]', border: 'border-[#DCD8E8]' },
 };
 
 export const AgentExplorer: React.FC = () => {
@@ -163,56 +167,53 @@ export const AgentExplorer: React.FC = () => {
   const exportUrl = selectedJobId ? api.getAgentExportUrl(selectedJobId, filterParams) : '#';
 
   return (
-    <div className="min-h-screen bg-slate-50/60 pb-16">
+    <div className="min-h-screen bg-transparent pb-16">
       {/* Top Header Bar */}
-      <div className="bg-white border-b border-slate-200/80 sticky top-16 z-30 px-6 py-4">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-              <Users className="w-5 h-5" />
+      <div className="bg-white/95 border-b border-[#E2DFEC] px-6 py-5">
+        <div className="max-w-[1440px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl font-light text-[#0F0F0F] tracking-tight">
+                Population &amp; <span className="font-semibold">Agent Explorer</span>
+              </h1>
+              <span className="text-[10px] font-mono uppercase font-semibold tracking-wider px-2.5 py-0.5 rounded-full bg-[#8A8BFE]/15 text-[#0F0F0F] border border-[#8A8BFE]/30">
+                Census Audit
+              </span>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Population & Agent Explorer</h1>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                  Full Census Audit
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Explore every synthetic resident, household co-residents, episodic memories, and calibrated decision logs.
-              </p>
-            </div>
+            <p className="text-xs text-[#5C596B] mt-0.5">
+              Inspect synthetic residents, household co-residents, episodic memories, and decision logs.
+            </p>
           </div>
 
           {/* Active Job Selector & Export CSV Button */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-              <span className="text-slate-500 font-medium">Run:</span>
-              <select
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-[#5C596B] uppercase tracking-wider font-medium">Run</span>
+              <DarkSelect
+                ariaLabel="Select Simulation Run"
                 value={selectedJobId}
-                onChange={(e) => {
-                  setSelectedJobId(e.target.value);
+                onValueChange={(val) => {
+                  setSelectedJobId(val);
                   setPage(1);
                   setSelectedAgentIds([]);
                 }}
-                className="bg-transparent font-mono font-bold text-slate-800 outline-none cursor-pointer"
-              >
-                {jobs.map((j) => (
-                  <option key={j.job_id} value={j.job_id}>
-                    {j.job_id} ({j.request?.scenario_id || 'baseline'} • {(j.request?.scale_agents || 50000).toLocaleString()} pop)
-                  </option>
-                ))}
-              </select>
+                className="max-w-[340px] h-8 rounded-full"
+                options={jobs.map((j) => ({
+                  value: j.job_id,
+                  label: `${j.job_id} · ${j.request?.scenario_id || 'baseline'}`,
+                  description: `${(j.request?.scale_agents || 50000).toLocaleString()} pop`,
+                }))}
+              />
             </div>
 
             {/* Compare Button */}
             <button
               onClick={() => setIsCompareOpen(true)}
               disabled={selectedAgentIds.length !== 2}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shadow-xs transition ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
                 selectedAgentIds.length === 2
-                  ? 'bg-purple-600 hover:bg-purple-700 text-white cursor-pointer'
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                  ? 'bg-[#BEF54D] hover:bg-[#AEEC35] text-[#0F0F0F] cursor-pointer'
+                  : 'bg-[#EFEFF6] text-[#5C596B] cursor-not-allowed border border-[#E2DFEC]'
               }`}
             >
               <GitCompare className="w-4 h-4" />
@@ -223,7 +224,7 @@ export const AgentExplorer: React.FC = () => {
             <a
               href={exportUrl}
               download
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-[#0F0F0F] shadow-xs transition cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Export CSV</span>
@@ -232,141 +233,204 @@ export const AgentExplorer: React.FC = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-6 space-y-6">
-        {/* SECTION 1: POPULATION DEMOGRAPHICS & SUMMARY BANNER */}
+      <div className="max-w-[1440px] mx-auto px-6 py-6 space-y-6">
+        {/* SECTION 1: DARK GRADIENT POPULATION HERO + DEMOGRAPHIC BREAKDOWN */}
         {popSummary && (
-          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden transition-all">
-            <div
-              onClick={() => setShowSummary(!showSummary)}
-              className="px-6 py-3.5 bg-slate-50/60 border-b border-slate-200/60 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition"
-            >
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
-                <BarChart2 className="w-4 h-4 text-blue-600" />
-                <span>Synthetic Population Census Demographics</span>
-                <span className="text-slate-400 font-normal lowercase font-sans">
-                  ({popSummary.total_agents.toLocaleString()} synthetic residents)
-                </span>
-              </div>
-              <button className="text-slate-400 hover:text-slate-600">
-                {showSummary ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-            </div>
+          <div className="space-y-5">
+            {(() => {
+              const compPct = popSummary.trait_distributions?.compliance
+                ? (popSummary.trait_distributions.compliance.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                    popSummary.total_agents) *
+                  100
+                : 65.0;
+              const trustPct = popSummary.trait_distributions?.trust
+                ? (popSummary.trait_distributions.trust.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                    popSummary.total_agents) *
+                  100
+                : 70.0;
+              const rumorPct = popSummary.trait_distributions?.rumor_susceptibility
+                ? (popSummary.trait_distributions.rumor_susceptibility.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                    popSummary.total_agents) *
+                  100
+                : 20.0;
+              return (
+                <DarkMetricPanel
+                  eyebrow="Synthetic Population Intelligence"
+                  title={`${popSummary.total_agents.toLocaleString()} Synthetic Residents`}
+                  subtitle="Age-sex stratification, household structure, and behavioral trait baselines."
+                  badge={showSummary ? 'Demographics Expanded' : 'Demographics Collapsed'}
+                  badgeTone="periwinkle"
+                  rightSlot={
+                    <button
+                      onClick={() => setShowSummary(!showSummary)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFEFF6] hover:bg-[#EFEFF6] text-xs text-[#0F0F0F] transition-colors"
+                    >
+                      {showSummary ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      <span>{showSummary ? 'Hide Charts' : 'Show Charts'}</span>
+                    </button>
+                  }
+                >
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-5">
+                    <FeaturedMetric label="Mean Compliance" value={`${compPct.toFixed(1)}%`} tone="lime" sublabel="Guideline adherence" />
+                    <FeaturedMetric label="Authority Trust" value={`${trustPct.toFixed(1)}%`} tone="periwinkle" sublabel="Institutional credibility" />
+                    <FeaturedMetric label="Rumor Susceptibility" value={`${rumorPct.toFixed(1)}%`} tone="danger" sublabel="Misinformation adoption" />
+                    <FeaturedMetric label="Age Cohorts" value={popSummary.age_pyramid.length} tone="white" sublabel="Stratified brackets" />
+                  </div>
+                </DarkMetricPanel>
+              );
+            })()}
 
             {showSummary && (
-              <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* 1. Age Pyramid */}
-                <div className="space-y-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                    Age & Sex Pyramid
-                  </span>
-                  <div className="space-y-2 text-[11px]">
-                    {popSummary.age_pyramid.map((br) => {
-                      const total = br.male_count + br.female_count;
-                      const malePct = total > 0 ? (br.male_count / total) * 100 : 50;
-                      return (
-                        <div key={br.bracket} className="space-y-1">
-                          <div className="flex justify-between text-slate-600 font-mono text-[10px]">
-                            <span>{br.bracket}</span>
-                            <span>M: {br.male_count.toLocaleString()} &bull; F: {br.female_count.toLocaleString()}</span>
-                          </div>
-                          <div className="h-2 w-full bg-slate-100 rounded-full flex overflow-hidden">
-                            <div className="bg-sky-500 h-full" style={{ width: `${malePct}%` }} title={`Male: ${br.male_count}`} />
-                            <div className="bg-pink-400 h-full" style={{ width: `${100 - malePct}%` }} title={`Female: ${br.female_count}`} />
-                          </div>
-                        </div>
-                      );
-                    })}
+              <div className="surface-panel rounded-2xl p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+                {/* 1. ECharts Age & Sex Pyramid */}
+                <div className="lg:col-span-5 bg-white/95 border border-[#E2DFEC] rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F]">
+                      Age &amp; Sex Structure
+                    </span>
+                    <span className="text-[10px] font-mono text-[#5C596B]">{popSummary.age_pyramid.length} cohorts</span>
                   </div>
-                  <div className="flex justify-center gap-4 text-[10px] text-slate-500 pt-1 font-medium">
-                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-500" /> Male</span>
-                    <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-pink-400" /> Female</span>
-                  </div>
+                  <ReactECharts
+                    style={{ height: '230px', width: '100%' }}
+                    option={{
+                      tooltip: { ...BASE_TOOLTIP, trigger: 'axis', axisPointer: { type: 'shadow' } },
+                      legend: { ...BASE_LEGEND, top: 0, right: 0 },
+                      grid: { left: 48, right: 16, top: 30, bottom: 22 },
+                      xAxis: { ...BASE_X_AXIS, type: 'value' },
+                      yAxis: {
+                        ...BASE_Y_AXIS,
+                        type: 'category',
+                        data: popSummary.age_pyramid.map((b) => b.bracket),
+                        splitLine: { show: false },
+                      },
+                      series: [
+                        {
+                          name: 'Male',
+                          type: 'bar',
+                          stack: 'pop',
+                          data: popSummary.age_pyramid.map((b) => b.male_count),
+                          itemStyle: { color: CHART_PALETTE.periwinkle, borderRadius: [0, 0, 0, 0] },
+                        },
+                        {
+                          name: 'Female',
+                          type: 'bar',
+                          stack: 'pop',
+                          data: popSummary.age_pyramid.map((b) => b.female_count),
+                          itemStyle: { color: CHART_PALETTE.limeFill, borderRadius: [0, 4, 4, 0] },
+                        },
+                      ],
+                    }}
+                  />
                 </div>
 
-                {/* 2. Household Sizes & Roles */}
-                <div className="space-y-4">
+                {/* 2. Household Composition */}
+                <div className="lg:col-span-4 space-y-4 flex flex-col justify-between">
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] block mb-2.5">
                       Household Size Distribution
                     </span>
                     <div className="grid grid-cols-5 gap-2 text-center text-xs">
                       {Object.entries(popSummary.household_sizes).map(([sz, cnt]) => (
-                        <div key={sz} className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                          <span className="text-[10px] text-slate-400 block">{sz}p</span>
-                          <span className="font-bold text-slate-800 font-mono text-xs">{cnt.toLocaleString()}</span>
+                        <div key={sz} className="p-2.5 rounded-xl bg-[#EFEFF6] border border-[#E2DFEC]">
+                          <span className="text-[10px] font-mono text-[#5C596B] block">{sz}p</span>
+                          <span className="font-semibold text-[#0F0F0F] font-mono tabular-nums text-xs">
+                            {cnt.toLocaleString()}
+                          </span>
                         </div>
                       ))}
                     </div>
                   </div>
 
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] block mb-2.5">
                       Household Roles Breakdown
                     </span>
-                    <div className="space-y-1.5 text-[11px]">
-                      {Object.entries(popSummary.role_distribution).map(([r, cnt]) => (
-                        <div key={r} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
-                          <span className="text-slate-700 font-medium">{r}</span>
-                          <span className="font-mono font-bold text-slate-900">{cnt.toLocaleString()}</span>
-                        </div>
-                      ))}
+                    <div className="space-y-2 text-[11px]">
+                      {Object.entries(popSummary.role_distribution).map(([r, cnt]) => {
+                        const pct = Math.round((cnt / Math.max(1, popSummary.total_agents)) * 100);
+                        return (
+                          <div key={r} className="bg-white/95 px-3 py-2 rounded-xl border border-[#E2DFEC] space-y-1">
+                            <div className="flex justify-between items-center">
+                              <span className="text-[#0F0F0F] font-medium">{r}</span>
+                              <span className="font-mono font-semibold tabular-nums text-[#0F0F0F]">
+                                {cnt.toLocaleString()} <span className="text-[#5C596B] font-normal">({pct}%)</span>
+                              </span>
+                            </div>
+                            <div className="h-1 bg-[#EFEFF6] rounded-full overflow-hidden">
+                              <div className="h-full bg-[#8A8BFE] rounded-full" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
 
-                {/* 3. Trait Density Gauges */}
-                <div className="space-y-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                    Mean Population Trait Baselines
+                {/* 3. Trait Baselines */}
+                <div className="lg:col-span-3 space-y-3 flex flex-col justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] block">
+                    Mean Trait Baselines
                   </span>
-                  <div className="space-y-3 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-slate-600 font-medium">Average Compliance</span>
-                        <span className="font-bold text-blue-600 font-mono">
-                          {popSummary.trait_distributions?.compliance
-                            ? `${(
-                                (popSummary.trait_distributions.compliance.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
-                                  popSummary.total_agents) *
-                                100
-                              ).toFixed(1)}%`
-                            : '65.0%'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400">Propensity to adhere to public health guidelines</p>
-                    </div>
+                  <div className="space-y-3 text-xs flex-1 flex flex-col justify-between">
+                    {(() => {
+                      const compPct = popSummary.trait_distributions?.compliance
+                        ? (popSummary.trait_distributions.compliance.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                            popSummary.total_agents) *
+                          100
+                        : 65.0;
+                      const trustPct = popSummary.trait_distributions?.trust
+                        ? (popSummary.trait_distributions.trust.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                            popSummary.total_agents) *
+                          100
+                        : 70.0;
+                      const rumorPct = popSummary.trait_distributions?.rumor_susceptibility
+                        ? (popSummary.trait_distributions.rumor_susceptibility.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
+                            popSummary.total_agents) *
+                          100
+                        : 20.0;
+                      return (
+                        <>
+                          <div className="p-3.5 rounded-2xl bg-[#8A8BFE]/15 border border-[#8A8BFE]/30 space-y-2">
+                            <div className="flex justify-between items-baseline">
+                              <span className="text-[#0F0F0F] font-medium">Compliance</span>
+                              <span className="font-semibold text-[#0F0F0F] font-mono tabular-nums text-base">
+                                {compPct.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 bg-white/95 rounded-full overflow-hidden">
+                              <div className="h-full bg-[#8A8BFE] rounded-full" style={{ width: `${Math.min(100, compPct)}%` }} />
+                            </div>
+                            <p className="text-[10px] text-[#5C596B]">Propensity to follow health guidance</p>
+                          </div>
 
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-slate-600 font-medium">Average Authority Trust</span>
-                        <span className="font-bold text-emerald-600 font-mono">
-                          {popSummary.trait_distributions?.trust
-                            ? `${(
-                                (popSummary.trait_distributions.trust.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
-                                  popSummary.total_agents) *
-                                100
-                              ).toFixed(1)}%`
-                            : '70.0%'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400">Institutional credibility score in synthetic community</p>
-                    </div>
+                          <div className="p-3.5 rounded-2xl bg-[#34D399]/15 border border-[#34D399]/30 space-y-2">
+                            <div className="flex justify-between items-baseline">
+                              <span className="text-[#0F0F0F] font-medium">Authority Trust</span>
+                              <span className="font-semibold text-[#25866C] font-mono tabular-nums text-base">
+                                {trustPct.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 bg-white/95 rounded-full overflow-hidden">
+                              <div className="h-full bg-[#25866C] rounded-full" style={{ width: `${Math.min(100, trustPct)}%` }} />
+                            </div>
+                            <p className="text-[10px] text-[#5C596B]">Institutional credibility baseline</p>
+                          </div>
 
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                      <div className="flex justify-between">
-                        <span className="text-slate-600 font-medium">Rumor Susceptibility</span>
-                        <span className="font-bold text-rose-600 font-mono">
-                          {popSummary.trait_distributions?.rumor_susceptibility
-                            ? `${(
-                                (popSummary.trait_distributions.rumor_susceptibility.reduce((a, b, idx) => a + (idx + 0.5) * 0.1 * b, 0) /
-                                  popSummary.total_agents) *
-                                100
-                              ).toFixed(1)}%`
-                            : '20.0%'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400">Susceptibility to viral misinformation & panic</p>
-                    </div>
+                          <div className="p-3.5 rounded-2xl bg-[#F28B95]/15 border border-[#F28B95]/30 space-y-2">
+                            <div className="flex justify-between items-baseline">
+                              <span className="text-[#0F0F0F] font-medium">Rumor Susceptibility</span>
+                              <span className="font-semibold text-[#B83B47] font-mono tabular-nums text-base">
+                                {rumorPct.toFixed(1)}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 bg-white/95 rounded-full overflow-hidden">
+                              <div className="h-full bg-[#D65C68] rounded-full" style={{ width: `${Math.min(100, rumorPct)}%` }} />
+                            </div>
+                            <p className="text-[10px] text-[#5C596B]">Misinformation adoption propensity</p>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -374,18 +438,18 @@ export const AgentExplorer: React.FC = () => {
           </div>
         )}
 
-        {/* SECTION 2: MULTI-DIMENSIONAL FILTER TOOLBAR */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
+        {/* SECTION 2: MULTI-DIMENSIONAL FILTER WORKSPACE */}
+        <div className="surface-lavender rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-blue-600" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <Filter className="w-4 h-4 text-[#0F0F0F]" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F]">
                 Multi-Dimensional Agent Filters
               </h3>
             </div>
             <button
               onClick={handleResetFilters}
-              className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800 transition font-medium"
+              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFEFF6] border border-[#E2DFEC] text-xs text-[#5C596B] hover:text-[#0F0F0F] transition font-medium"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Filters</span>
@@ -395,7 +459,7 @@ export const AgentExplorer: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
             {/* Area Filter */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Area Sector</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Area Sector</label>
               <input
                 type="text"
                 placeholder="e.g. Area ID"
@@ -404,13 +468,13 @@ export const AgentExplorer: React.FC = () => {
                   setAreaId(e.target.value.trim());
                   setPage(1);
                 }}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 font-mono text-xs focus:bg-white focus:border-blue-500 outline-none"
+                className="w-full epi-input font-mono text-xs h-9"
               />
             </div>
 
             {/* Age Range */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Age Range</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Age Range</label>
               <div className="flex items-center gap-1">
                 <input
                   type="number"
@@ -420,9 +484,9 @@ export const AgentExplorer: React.FC = () => {
                     setAgeMin(e.target.value);
                     setPage(1);
                   }}
-                  className="w-1/2 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                  className="w-1/2 epi-input text-xs h-9"
                 />
-                <span className="text-slate-400">-</span>
+                <span className="text-[#777582]">-</span>
                 <input
                   type="number"
                   placeholder="Max"
@@ -431,21 +495,21 @@ export const AgentExplorer: React.FC = () => {
                     setAgeMax(e.target.value);
                     setPage(1);
                   }}
-                  className="w-1/2 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                  className="w-1/2 epi-input text-xs h-9"
                 />
               </div>
             </div>
 
             {/* Role Filter */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Household Role</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Household Role</label>
               <select
                 value={role}
                 onChange={(e) => {
                   setRole(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                className="w-full epi-input text-xs h-9"
               >
                 <option value="">All Roles</option>
                 <option value="Primary Earner">Primary Earner</option>
@@ -457,14 +521,14 @@ export const AgentExplorer: React.FC = () => {
 
             {/* Routine Filter */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Routine Template</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Routine Template</label>
               <select
                 value={routine}
                 onChange={(e) => {
                   setRoutine(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                className="w-full epi-input text-xs h-9"
               >
                 <option value="">All Routines</option>
                 <option value="Student / Youth">Student / Youth</option>
@@ -478,14 +542,14 @@ export const AgentExplorer: React.FC = () => {
 
             {/* Clinical State Filter */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Current State</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Current State</label>
               <select
                 value={currentState}
                 onChange={(e) => {
                   setCurrentState(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                className="w-full epi-input text-xs h-9"
               >
                 <option value="">All States</option>
                 <option value="S">S (Susceptible)</option>
@@ -501,14 +565,14 @@ export const AgentExplorer: React.FC = () => {
 
             {/* Ever Infected Status */}
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">Infection History</label>
+              <label className="text-[11px] font-medium text-[#5C596B] block mb-1">Infection History</label>
               <select
                 value={everInfected}
                 onChange={(e) => {
                   setEverInfected(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs focus:bg-white focus:border-blue-500 outline-none"
+                className="w-full epi-input text-xs h-9"
               >
                 <option value="all">Any Status</option>
                 <option value="yes">Ever Infected: Yes</option>
@@ -519,14 +583,14 @@ export const AgentExplorer: React.FC = () => {
         </div>
 
         {/* SECTION 3: AGENTS TABLE & PAGINATION */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+        <div className="bg-white/95 border border-[#E2DFEC] rounded-2xl shadow-xs overflow-hidden">
           {/* Table Header Controls */}
-          <div className="px-6 py-4 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40">
+          <div className="px-6 py-4 border-b border-[#E2DFEC] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/95">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#1F1E26]">
                 Residents Roster
               </span>
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono font-semibold">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#EFEFF6] text-[#4344B5] border border-[#DCD8E8] font-mono font-semibold">
                 {agentData ? agentData.filtered_count.toLocaleString() : '...'} matching
               </span>
               {isFetchingAgents && (
@@ -536,29 +600,47 @@ export const AgentExplorer: React.FC = () => {
 
             {/* Pagination Controls */}
             <div className="flex items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5 text-slate-600">
+              <div className="flex items-center gap-1.5 text-[#5C596B]">
                 <span>Page</span>
-                <span className="font-mono font-bold text-slate-900">{page}</span>
+                <span className="font-mono font-bold text-[#0F0F0F]">{page}</span>
                 <span>of</span>
-                <span className="font-mono font-bold text-slate-900">{agentData?.total_pages || 1}</span>
+                <span className="font-mono font-bold text-[#0F0F0F]">{agentData?.total_pages || 1}</span>
               </div>
 
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page <= 1}
-                  className="p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="p-1 rounded-lg border border-[#E2DFEC] bg-white/95 text-[#5C596B] hover:bg-[#F8F7FC] disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(agentData?.total_pages || 1, p + 1))}
                   disabled={!agentData || page >= agentData.total_pages}
-                  className="p-1 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="p-1 rounded-lg border border-[#E2DFEC] bg-white/95 text-[#5C596B] hover:bg-[#F8F7FC] disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
+
+              <label className="flex items-center gap-1 text-[#5C596B]">
+                <span>Go to</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={agentData?.total_pages || 1}
+                  value={page}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    if (!Number.isNaN(v) && v >= 1) {
+                      setPage(Math.min(agentData?.total_pages || 1, Math.floor(v)));
+                    }
+                  }}
+                  aria-label="Jump to page"
+                  className="w-14 px-1.5 py-0.5 rounded border border-[#E2DFEC] bg-white/95 text-xs font-mono text-[#0F0F0F]"
+                />
+              </label>
 
               <select
                 value={pageSize}
@@ -566,7 +648,7 @@ export const AgentExplorer: React.FC = () => {
                   setPageSize(Number(e.target.value));
                   setPage(1);
                 }}
-                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-mono outline-none"
+                className="px-2 py-1 rounded-lg border border-[#E2DFEC] bg-white/95 text-xs font-mono outline-none"
               >
                 <option value={25}>25 / page</option>
                 <option value={50}>50 / page</option>
@@ -579,11 +661,11 @@ export const AgentExplorer: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-500 uppercase font-semibold text-[10px]">
+                <tr className="border-b border-[#E2DFEC] bg-[#EFEFF6] text-[#5C596B] uppercase font-semibold text-[10px]">
                   <th className="py-3 px-4 w-10 text-center">Sel</th>
                   <th
                     onClick={() => handleSort('agent_id')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Agent ID</span>
@@ -592,7 +674,7 @@ export const AgentExplorer: React.FC = () => {
                   </th>
                   <th
                     onClick={() => handleSort('area_id')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Area</span>
@@ -601,7 +683,7 @@ export const AgentExplorer: React.FC = () => {
                   </th>
                   <th
                     onClick={() => handleSort('age')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Age / Sex</span>
@@ -610,7 +692,7 @@ export const AgentExplorer: React.FC = () => {
                   </th>
                   <th
                     onClick={() => handleSort('household_id')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Household</span>
@@ -622,7 +704,7 @@ export const AgentExplorer: React.FC = () => {
                   <th className="py-3 px-4">Current State</th>
                   <th
                     onClick={() => handleSort('compliance')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Compliance</span>
@@ -631,7 +713,7 @@ export const AgentExplorer: React.FC = () => {
                   </th>
                   <th
                     onClick={() => handleSort('trust')}
-                    className="py-3 px-4 cursor-pointer hover:text-slate-900 transition"
+                    className="py-3 px-4 cursor-pointer hover:text-[#0F0F0F] transition"
                   >
                     <div className="flex items-center gap-1">
                       <span>Trust</span>
@@ -641,10 +723,10 @@ export const AgentExplorer: React.FC = () => {
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-sans">
+              <tbody className="divide-y divide-[#ECEAF3] font-sans">
                 {isLoadingAgents ? (
                   <tr>
-                    <td colSpan={11} className="py-12 text-center text-slate-400">
+                    <td colSpan={11} className="py-12 text-center text-[#777582]">
                       <div className="flex flex-col items-center gap-2">
                         <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                         <span>Scanning population registry...</span>
@@ -653,7 +735,7 @@ export const AgentExplorer: React.FC = () => {
                   </tr>
                 ) : !agentData || agentData.agents.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-12 text-center text-slate-400 italic">
+                    <td colSpan={11} className="py-12 text-center text-[#777582] italic">
                       No synthetic agents match the selected filters.
                     </td>
                   </tr>
@@ -661,15 +743,15 @@ export const AgentExplorer: React.FC = () => {
                   agentData.agents.map((ag: AgentSummaryItem) => {
                     const isSelected = selectedAgentIds.includes(ag.agent_id);
                     const st = STATE_BADGES[ag.current_state] || {
-                      bg: 'bg-slate-100',
-                      text: 'text-slate-700',
-                      border: 'border-slate-200',
+                      bg: 'bg-[#EFEFF6]',
+                      text: 'text-[#1F1E26]',
+                      border: 'border-[#E2DFEC]',
                     };
 
                     return (
                       <tr
                         key={ag.agent_id}
-                        className={`hover:bg-slate-50/80 transition ${isSelected ? 'bg-purple-50/40' : ''}`}
+                        className={`hover:bg-[#EFEFF6] transition ${isSelected ? 'bg-[#8A8BFE]/10' : ''}`}
                       >
                         <td className="py-2.5 px-4 text-center">
                           <input
@@ -679,22 +761,22 @@ export const AgentExplorer: React.FC = () => {
                             className="rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
                           />
                         </td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-slate-900">
+                        <td className="py-2.5 px-4 font-mono font-bold text-[#0F0F0F]">
                           #{ag.agent_id}
                         </td>
-                        <td className="py-2.5 px-4 font-mono text-slate-700">
+                        <td className="py-2.5 px-4 font-mono text-[#1F1E26]">
                           {ag.area_id}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-700">
+                        <td className="py-2.5 px-4 text-[#1F1E26]">
                           {ag.age}y &bull; {ag.sex}
                         </td>
-                        <td className="py-2.5 px-4 font-mono text-slate-700">
+                        <td className="py-2.5 px-4 font-mono text-[#1F1E26]">
                           HH #{ag.household_id}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-700 font-medium">
+                        <td className="py-2.5 px-4 text-[#1F1E26] font-medium">
                           {ag.role}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600 truncate max-w-xs">
+                        <td className="py-2.5 px-4 text-[#5C596B] truncate max-w-xs">
                           {ag.routine}
                         </td>
                         <td className="py-2.5 px-4">
@@ -704,26 +786,26 @@ export const AgentExplorer: React.FC = () => {
                         </td>
                         <td className="py-2.5 px-4">
                           <div className="flex items-center gap-2">
-                            <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="w-16 h-1.5 bg-[#EFEFF6] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-blue-600 rounded-full"
+                                className="h-full bg-[#8A8BFE] rounded-full"
                                 style={{ width: `${Math.round(ag.compliance * 100)}%` }}
                               />
                             </div>
-                            <span className="font-mono text-[10px] text-slate-600">
+                            <span className="font-mono text-[10px] tabular-nums text-[#5C596B]">
                               {(ag.compliance * 100).toFixed(0)}%
                             </span>
                           </div>
                         </td>
                         <td className="py-2.5 px-4">
                           <div className="flex items-center gap-2">
-                            <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="w-16 h-1.5 bg-[#EFEFF6] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-emerald-500 rounded-full"
+                                className="h-full bg-[#25866C] rounded-full"
                                 style={{ width: `${Math.round(ag.trust * 100)}%` }}
                               />
                             </div>
-                            <span className="font-mono text-[10px] text-slate-600">
+                            <span className="font-mono text-[10px] tabular-nums text-[#5C596B]">
                               {(ag.trust * 100).toFixed(0)}%
                             </span>
                           </div>
@@ -731,7 +813,7 @@ export const AgentExplorer: React.FC = () => {
                         <td className="py-2.5 px-4 text-right">
                           <button
                             onClick={() => setInspectAgentId(ag.agent_id)}
-                            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/60 font-semibold text-[11px] transition cursor-pointer"
+                            className="px-3 py-1 rounded-full bg-[#EFEFF6] text-[#0F0F0F] hover:bg-[#BEF54D] hover:text-[#0F0F0F] border border-[#E2DFEC] font-medium text-[11px] transition cursor-pointer"
                           >
                             Inspect Dossier
                           </button>

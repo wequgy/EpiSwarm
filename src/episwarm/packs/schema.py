@@ -9,6 +9,7 @@ class ProvenanceStatus(str, Enum):
     """Data provenance classification."""
     USER_SUPPLIED = "user_supplied"
     SOURCED = "sourced"
+    DERIVED = "derived"
     ASSUMED = "assumed"
     SYNTHETIC = "synthetic"
 

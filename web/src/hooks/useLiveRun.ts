@@ -10,6 +10,7 @@ export interface UseLiveRunResult {
   currentDay: number;
   error: string | null;
   connection: ConnectionStatus;
+  delayedPolling: boolean;
   etaSec: number | null;
   refreshState: () => Promise<void>;
 }
@@ -29,6 +30,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
   const [frames, setFrames] = useState<LiveDayFrame[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [connection, setConnection] = useState<ConnectionStatus>('idle');
+  const [delayedPolling, setDelayedPolling] = useState<boolean>(false);
   const [etaSec, setEtaSec] = useState<number | null>(null);
 
   const lastDayRef = useRef<number>(-1);
@@ -37,6 +39,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
   const reconnectAttemptRef = useRef<number>(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unmountedRef = useRef<boolean>(false);
 
   const updateState = useCallback((next: RunnerStatePayload) => {
@@ -67,6 +70,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     stateRef.current = null;
     setFrames([]);
     setError(null);
+    setDelayedPolling(false);
     setEtaSec(null);
     lastDayRef.current = -1;
     reconnectAttemptRef.current = 0;
@@ -85,10 +89,17 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
         clearInterval(pollTimerRef.current);
         pollTimerRef.current = null;
       }
+      if (watchdogTimerRef.current) {
+        clearTimeout(watchdogTimerRef.current);
+        watchdogTimerRef.current = null;
+      }
     };
 
-    const startPollingFallback = () => {
+    const startPollingFallback = (isDelayedWatchdog = false) => {
       if (pollTimerRef.current || unmountedRef.current) return;
+      if (isDelayedWatchdog) {
+        setDelayedPolling(true);
+      }
       setConnection('polling');
       pollTimerRef.current = setInterval(async () => {
         if (unmountedRef.current || !runId) return;
@@ -141,6 +152,15 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
           pollTimerRef.current = null;
         }
         setConnection('open');
+        // Watchdog: if WS opens but stays silent for 5s without frames/history, fall back to polling
+        if (watchdogTimerRef.current) {
+          clearTimeout(watchdogTimerRef.current);
+        }
+        watchdogTimerRef.current = setTimeout(() => {
+          if (unmountedRef.current) return;
+          if (stateRef.current && TERMINAL_STATES.has(stateRef.current.state)) return;
+          startPollingFallback(true);
+        }, 5000);
       };
 
       ws.onmessage = (event) => {
@@ -154,6 +174,11 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
           } else if (msg.type === 'state') {
             updateState(msg as RunnerStatePayload);
           } else if (msg.type === 'history' && Array.isArray(msg.frames)) {
+            if (watchdogTimerRef.current) {
+              clearTimeout(watchdogTimerRef.current);
+              watchdogTimerRef.current = null;
+            }
+            setDelayedPolling(false);
             setFrames((prev) => {
               const merged = mergeFrames(prev, msg.frames as LiveDayFrame[]);
               if (merged.length > 0) {
@@ -162,6 +187,11 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
               return merged;
             });
           } else if (msg.type === 'frame' && msg.frame) {
+            if (watchdogTimerRef.current) {
+              clearTimeout(watchdogTimerRef.current);
+              watchdogTimerRef.current = null;
+            }
+            setDelayedPolling(false);
             const fr = msg.frame as LiveDayFrame;
             setFrames((prev) => {
               const merged = mergeFrames(prev, [fr]);
@@ -207,6 +237,21 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
 
     // Fetch initial state & frames immediately in case WS handshake takes a moment
     refreshState();
+    api
+      .getLiveFrames(runId, 0)
+      .then((initialFrames) => {
+        if (unmountedRef.current || !Array.isArray(initialFrames) || initialFrames.length === 0) return;
+        setFrames((prev) => {
+          const merged = mergeFrames(prev, initialFrames);
+          if (merged.length > 0) {
+            lastDayRef.current = merged[merged.length - 1].day;
+          }
+          return merged;
+        });
+      })
+      .catch(() => {
+        // ignore initial fetch failure; WS or polling will recover
+      });
     connectWs();
 
     return () => {
@@ -227,6 +272,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     currentDay,
     error,
     connection,
+    delayedPolling,
     etaSec,
     refreshState,
   };

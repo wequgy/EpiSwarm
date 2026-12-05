@@ -459,3 +459,149 @@ class CaseFileService:
 
         return zip_path
 
+    def compile_case_file(self, case_id: str) -> Dict[str, Any]:
+        """Compile an 8-section CaseFile into executable region/disease/scenario/behavior overrides (Phase 5)."""
+        import pandas as pd
+        import yaml
+
+        manifest = self.get_case_file(case_id)
+        if not manifest:
+            raise FileNotFoundError(f"Case file '{case_id}' not found.")
+
+        secs = manifest.sections or {}
+        area_sec = secs.get("area_population", {})
+        work_sec = secs.get("work_schools", {})
+        health_sec = secs.get("health_system", {})
+        dis_sec = secs.get("disease", {})
+        beh_sec = secs.get("behavior", {})
+        meas_sec = secs.get("measures", {})
+        run_sec = secs.get("run_settings", {})
+
+        errors: List[str] = []
+        missing: List[str] = []
+
+        areas_list = area_sec.get("areas") or []
+        tot_pop = int(area_sec.get("total_population") or 0)
+        if not areas_list:
+            missing.append("area_population.areas")
+        elif tot_pop > 0:
+            area_sum = sum(int(a.get("population", 0)) for a in areas_list)
+            if abs(area_sum - tot_pop) > max(10, int(0.05 * tot_pop)):
+                errors.append(f"Area populations sum ({area_sum}) differs from total_population ({tot_pop}) by >5%.")
+
+        acute_beds = int(health_sec.get("total_acute_beds") or 0)
+        icu_beds = int(health_sec.get("total_icu_beds") or 0)
+        if icu_beds > acute_beds and acute_beds > 0:
+            errors.append(f"total_icu_beds ({icu_beds}) cannot exceed total_acute_beds ({acute_beds}).")
+
+        if not dis_sec.get("target_r0"):
+            missing.append("disease.target_r0")
+
+        # Server-side completeness over the 8 sections
+        required_keys = ["area_population", "work_schools", "health_system", "disease", "behavior", "measures", "run_settings", "review"]
+        done_count = sum(1 for k in required_keys if secs.get(k, {}).get("is_complete") or bool(secs.get(k)))
+        computed_completeness = round(done_count / len(required_keys), 3)
+        manifest.completeness = computed_completeness
+
+        compiled_dir = self._get_case_dir(case_id) / "compiled_region"
+        compiled_dir.mkdir(parents=True, exist_ok=True)
+
+        if areas_list:
+            area_rows = []
+            for idx_a, a in enumerate(areas_list):
+                aid = str(a.get("id") or f"A{idx_a+1:02d}")
+                pop_v = max(1, int(a.get("population") or 1000))
+                area_rows.append({
+                    "area_id": aid,
+                    "name": str(a.get("name") or aid),
+                    "level": str(area_sec.get("admin_level_name") or "district"),
+                    "parent_id": str(area_sec.get("region_name") or case_id),
+                    "population": pop_v,
+                    "households": max(1, int(pop_v / 2.5)),
+                    "lat": float(a.get("lat", 51.5 + idx_a * 0.02)),
+                    "lon": float(a.get("lon", -0.1 + idx_a * 0.02)),
+                    "status": "user_supplied",
+                })
+            pd.DataFrame(area_rows).to_csv(compiled_dir / "areas.csv", index=False)
+
+            age_dist = area_sec.get("age_distribution") or {"0-19": 0.22, "20-64": 0.63, "65+": 0.15}
+            age_rows = []
+            for a_r in area_rows:
+                for band, sh in age_dist.items():
+                    age_rows.append({
+                        "area_id": a_r["area_id"],
+                        "sex": "all",
+                        "age_band": str(band),
+                        "share": float(sh),
+                        "status": "user_supplied" if area_sec.get("age_distribution") else "assumed",
+                    })
+            pd.DataFrame(age_rows).to_csv(compiled_dir / "age_structure.csv", index=False)
+
+            # Compile healthcare capacity into resources.csv
+            hospitals = health_sec.get("hospitals") or []
+            res_rows = []
+            if hospitals:
+                for idx_h, h in enumerate(hospitals):
+                    aid = area_rows[idx_h % len(area_rows)]["area_id"]
+                    if int(h.get("acute_beds", 0)) > 0:
+                        res_rows.append({"area_id": aid, "resource_id": "res_bed", "nominal": float(h["acute_beds"]), "status": "user_supplied"})
+                    if int(h.get("icu_beds", 0)) > 0:
+                        res_rows.append({"area_id": aid, "resource_id": "res_support", "nominal": float(h["icu_beds"]), "status": "user_supplied"})
+            elif acute_beds > 0 or icu_beds > 0:
+                tot_a_pop = sum(r["population"] for r in area_rows)
+                for r in area_rows:
+                    frac = r["population"] / max(1, tot_a_pop)
+                    if acute_beds > 0:
+                        res_rows.append({"area_id": r["area_id"], "resource_id": "res_bed", "nominal": round(acute_beds * frac, 1), "status": "user_supplied"})
+                    if icu_beds > 0:
+                        res_rows.append({"area_id": r["area_id"], "resource_id": "res_support", "nominal": round(icu_beds * frac, 1), "status": "user_supplied"})
+            if res_rows:
+                pd.DataFrame(res_rows).to_csv(compiled_dir / "resources.csv", index=False)
+
+            # Compile venues.csv
+            v_rows = []
+            for r in area_rows:
+                for sc in (work_sec.get("schools") or []):
+                    v_rows.append({"area_id": r["area_id"], "venue_type": "school", "count": 2, "mean_size": float(sc.get("capacity", 400)) / max(1, len(area_rows) * 2)})
+                for wp in (work_sec.get("workplaces") or []):
+                    v_rows.append({"area_id": r["area_id"], "venue_type": "workplace", "count": 5, "mean_size": float(wp.get("capacity", 500)) / max(1, len(area_rows) * 5)})
+            if v_rows:
+                pd.DataFrame(v_rows).to_csv(compiled_dir / "venues.csv", index=False)
+
+            region_meta = {
+                "name": str(area_sec.get("region_name") or manifest.title),
+                "country_iso": "XX",
+                "data_year": 2025,
+                "data_level": "L1",
+                "provenance": {
+                    "source": f"CaseFile:{case_id}",
+                    "status": "synthetic" if manifest.is_demo else "user_supplied",
+                },
+            }
+            (compiled_dir / "region.yaml").write_text(yaml.safe_dump(region_meta), encoding="utf-8")
+
+        self._save_case_file(manifest)
+
+        return {
+            "case_id": case_id,
+            "version": manifest.version,
+            "completeness": computed_completeness,
+            "ready_to_launch": len(errors) == 0 and len(missing) == 0,
+            "errors": errors,
+            "missing_fields": missing,
+            "compiled_region_dir": str(compiled_dir) if areas_list else None,
+            "disease_overrides": {
+                "preset_id": dis_sec.get("preset_id", "respiratory_generic"),
+                "r0": dis_sec.get("target_r0"),
+                "incubation_mean_days": dis_sec.get("incubation_mean_days"),
+                "infectious_mean_days": dis_sec.get("infectious_mean_days"),
+            },
+            "scenario_overrides": {
+                "behavior_mode": beh_sec.get("behavior_mode"),
+                "scale_agents": run_sec.get("scale_agents"),
+                "horizon_days": run_sec.get("horizon_days"),
+                "random_seed": run_sec.get("seed"),
+                "interventions": meas_sec.get("timeline", []),
+            },
+        }
+

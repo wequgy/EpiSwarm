@@ -16,7 +16,14 @@ from episwarm.packs.schema import ProvenanceRecord, ProvenanceStatus
 
 @dataclass
 class HierarchicalCoefficients:
-    """Parametric coefficients for individual logit adjustments (calibrated against empirical CoMix survey)."""
+    """Parametric coefficients for individual-level logit adjustments.
+
+    NOTE: Macro CoMix OLS regression (BEHAVIOR_MODEL_REPORT.md) estimates effects of
+    (stringency, age_vulnerability, fatigue) on aggregate contact reduction. Applying
+    analogous magnitudes to individual psychographic traits (compliance, trust,
+    risk_tolerance, financial_buffer, bereavement, social_norm, rumor) is an ASSUMED
+    individual-level extension, not directly observed at the agent level.
+    """
     beta_compliance: float = 3.05
     beta_trust: float = 1.20
     beta_risk_tolerance: float = 0.44
@@ -27,9 +34,9 @@ class HierarchicalCoefficients:
     beta_rumor: float = 1.50
     provenance: ProvenanceRecord = field(
         default_factory=lambda: ProvenanceRecord(
-            source="LSHTM CoMix Contact Survey England (Zenodo record 4677018, Gimma et al. 2021 BMC Medicine)",
-            status=ProvenanceStatus.SOURCED,
-            notes="Calibrated via OLS logit regression against 81 CoMix age-stratified contact survey strata using scripts/fit_behavior_comix.py; verified with 0.5% twin experiment recovery."
+            source="Heuristic individual-level logit extension inspired by LSHTM CoMix aggregate OLS (Zenodo 4677018)",
+            status=ProvenanceStatus.ASSUMED,
+            notes="Macro CoMix 4-parameter OLS (intercept=-1.7473, stringency=3.0522, vulnerability=0.4417, fatigue=-0.5535) is SOURCED; individual psychographic trait weights are ASSUMED."
         )
     )
 

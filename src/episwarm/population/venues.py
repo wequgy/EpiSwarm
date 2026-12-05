@@ -13,6 +13,7 @@ class VenueRegistry:
         self.area_ids: np.ndarray = np.empty(0, dtype=np.int16)
         self.venue_types: np.ndarray = np.empty(0, dtype=object)  # 'school', 'workplace', 'market', 'leisure', 'worship'
         self.capacities: np.ndarray = np.empty(0, dtype=np.int32)
+        self.synthetic_default: bool = False
 
 
 def instantiate_venues(
@@ -60,6 +61,7 @@ def instantiate_venues(
 
                 all_venues_by_type.setdefault(v_type, {}).setdefault(aid, []).append(vid)
     else:
+        registry.synthetic_default = True
         # Fallback default venues per area
         for aid in range(len(area_id_to_int)):
             for v_type, cnt in [("school", 5), ("workplace", 20), ("market", 5), ("leisure", 10)]:
@@ -76,6 +78,7 @@ def instantiate_venues(
     for aid in range(len(area_id_to_int)):
         for social_type in ["market", "leisure"]:
             if aid not in all_venues_by_type.get(social_type, {}):
+                registry.synthetic_default = True
                 for _ in range(5):
                     vid = current_vid
                     current_vid += 1

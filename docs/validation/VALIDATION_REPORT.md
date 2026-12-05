@@ -1,42 +1,26 @@
-# Validation Report: Greater London Reference Pack (regions/reference_london)
+# Validation Report: Greater London Reference Pack (`regions/reference_london`)
 
-**Computed Status**: **UNVALIDATED** (0/2 targets satisfied)
+**Computed Status:** **UNVALIDATED / UNCALIBRATED** (`0/4` targets satisfied; Independent Validation: **BLOCKED**)  
+**Protocol:** [PROTOCOL_WAVE1_PHASE5.md](PROTOCOL_WAVE1_PHASE5.md) (`SHA-256: a6f26dccfa1747e785120ee2d39980aa0232aa215e02e9cc813792e6c842a539`)  
+**Generated At:** `2026-12-05T10:41:32.341088+00:00`
 
 > [!WARNING]
-> **Empirical Validation Failed**: Honest status is **UNVALIDATED** (0/2 out-of-sample targets satisfied).
-> Wave 1 targets were calibrated in-sample and cannot validate the model. The only out-of-sample evaluations failed (Wave 3 peak ratio 0.295 vs [0.70, 1.30], timing error 33 days; Wave 2 compromised per audit Y4).
+> **Empirical Validation Blocked & Wave 1 Calibration Failed Thresholds:**
+> Primary epidemiological calibration (`behavior_mode: none`, `sars_cov_2_ancestral.yaml`, OxCGRT Wave 1 interventions, 15 replicates at `R0 = 2.8434 [2.5638, 2.9838]`, `I0 = 24.0 [20.6, 26.0]`) failed pre-registered Wave 1 thresholds (`peak_day_error = 50 days`, `peak_ratio = 0.514`, `cumulative_error = 55.33%`, `spatial_rho = 0.0854`). Independent validation is **BLOCKED** because Wave 2 is **COMPROMISED** and Wave 3 previously **FAILED**.
 
 | Target Name | Peak Day Error | Peak Height Ratio | Cumulative Error | Computed Status |
 |---|---|---|---|---|
-| **Registered Deaths** | 0 days | 1.0 | 0.37% | **IN-SAMPLE (Calibration Fit)** |
-| **Healthcare Overflow** | - | 1.033 | - | **IN-SAMPLE (Calibration Fit)** |
-| **Held Out Wave2** | - | - | - | **COMPROMISED** |
-| **Held Out Wave3** | 33 days | 0.295 | 93.0% | **FAIL** |
-| **Spatial Arrival Ordering** | - | - | - | **IN-SAMPLE (Calibration Fit)** |
+| **Registered Deaths (Wave 1, In-Sample)** | 50 days (Day 88 vs 38) | 0.514 (168.0 vs 327.0) | 55.33% (3,721.0 vs 8,330.0) | **FAIL (IN-SAMPLE)** |
+| **Spatial Arrival Ordering (Wave 1, 31 Boroughs)** | — | — | `rho = 0.0854` (`p = 0.6477`) | **FAIL** |
+| **Healthcare Overflow (Wave 1)** | — | — | — | **UNAVAILABLE** (`0/92` Wave 1 hosp obs; London bed capacity `MISSING`) |
+| **Held Out Wave 2 (`2020-09-01`–`2020-11-30`)** | — | — | — | **COMPROMISED** (Audit finding Y4; untouched) |
+| **Held Out Wave 3 (`2020-12-01`–`2021-02-28`)** | 33 days | 0.295 | 93.0% | **FAIL** (Untouched historical record) |
+| **Independent Validation** | — | — | — | **BLOCKED** (No untouched holdout available) |
 
-## Failed Validation Targets (Out-of-Sample)
+## Behavioural Sensitivity Check (Reported Separately, Not Calibrated)
+- Running `behavior_mode: rule` (`enable_behavior=True`) at the same `(R0 = 2.8434, I0 = 24)` across 5 replicates yielded `108.0 ± 241.6` cumulative deaths (rapid wave suppression on top of OxCGRT interventions).
 
-- **held_out_wave2** [COMPROMISED]: Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.
-- **held_out_wave3** [FAIL]: Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%
-
-## Fresh Held-Out Dataset Instructions
-
-> [!IMPORTANT]
-> **Do NOT re-tune on Wave 3.**
-> To establish empirical validation without data snooping or overfitting:
-> 1. Obtain an unseen external UKHSA / NHS surveillance dataset from a city or region outside the repository (e.g., Greater Manchester Wave 1, Birmingham & West Midlands Wave 1, or Scottish NHS Health Boards).
-> 2. Store the dataset externally outside the repository (e.g., `../held_out_surveillance/`).
-> 3. Evaluate using the hash-chained gate in `episwarm.evidence.held_out_gate.HeldOutEvaluationGate`.
-
-## Assumptions Register (Evidence Class C)
-
-| Parameter | Nominal Value | Evidence Class | Uncertainty Bound / Notes |
-|---|---|---|---|
-| **London Baseline ICU Capacity** | 800 beds | Class C (Assumed) | [700, 950] beds; nominal pre-surge baseline without Nightingale capacity |
-| **ICU Admission Fraction** | 0.18 | Class C (Assumed) | [0.12, 0.22] of acute respiratory hospital admissions |
-| **ICU Length of Stay** | Gamma(mean=13.0d, shape=2.0, scale=6.5) | Class C (Assumed) | [10.0, 16.0] days duration parameterization |
-| **Borough Centroid Coordinates** | OpenStreetMap Nominatim place coordinates | Class C (Assumed) | ODbL place-name geocoder proxy for administrative polygon centroids |
-| **Hierarchical Behavior Compliance** | beta_compliance = 1.65, beta_fatigue = 0.45 | Class C (Assumed) | Assumed baseline archetype coefficients for social distancing adherence |
-
----
-*Report rendered automatically from machine-readable ValidationCard.*
+## Key Structural Causes of Wave 1 Fit Discrepancy
+1. `regions/reference_london/contacts.csv` uses **LSHTM CoMix Period 1 (Lockdown 1)** aggregate contacts rather than pre-lockdown baseline contacts, causing OxCGRT interventions to double-suppress transmission and delay the peak to Day 88.
+2. `hospitalized` and `occupied_beds` in `observed_cases.csv` have `0/92` non-null entries during Wave 1, and London NHS baseline bed capacity remains `MISSING`.
+3. No untouched external surveillance holdout exists in the repository; obtaining an external unseen dataset (e.g., Greater Manchester or West Midlands Wave 1) is required before any out-of-sample validation claim can be made.

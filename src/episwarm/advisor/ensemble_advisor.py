@@ -58,40 +58,52 @@ class PosteriorEnsembleAdvisor:
         selected_particles = [self.ensemble.particles[i * step] for i in range(n_draws)]
 
         peak_icus = []
-        total_infections = []
+        total_deaths = []
+        baseline_deaths = []
 
         d_cand = self.base_disease.model_copy(deep=True)
         s_cand = candidate_scenario.model_copy(deep=True)
+        s_base = candidate_scenario.model_copy(deep=True)
+        s_base.interventions = []
 
         for p in selected_particles:
             d_cand.transmission.r0 = float(p.params["r0"])
             s_cand.seeding.initial_cases_per_area = int(round(p.params["i0"]))
+            s_base.seeding.initial_cases_per_area = int(round(p.params["i0"]))
 
             res = run_simulation(
                 pop=self.pop,
                 disease_pack=d_cand,
                 scenario_pack=s_cand,
                 contacts_df=self.contacts_df,
-                enable_behavior=True
+                enable_behavior=(getattr(s_cand, "behavior_mode", "rule") != "none"),
             )
-            # Scaled ICU demand
+            res_base = run_simulation(
+                pop=self.pop,
+                disease_pack=d_cand,
+                scenario_pack=s_base,
+                contacts_df=self.contacts_df,
+                enable_behavior=(getattr(s_base, "behavior_mode", "rule") != "none"),
+            )
+            # Scaled ICU demand and deaths
             scaled_icu = np.max(res.daily_icu_demand) * res.sampling_ratio
             peak_icus.append(float(scaled_icu))
-            total_infections.append(float(np.sum(res.daily_area_infections)))
+            total_deaths.append(float(res.total_deaths) * res.sampling_ratio)
+            baseline_deaths.append(float(res_base.total_deaths) * res_base.sampling_ratio)
 
         arr_icu = np.array(peak_icus)
-        arr_inf = np.array(total_infections)
+        arr_dth = np.array(total_deaths)
+        arr_base_dth = np.maximum(1.0, np.array(baseline_deaths))
 
         mean_peak_icu = float(np.mean(arr_icu))
         icu_ci = (float(np.percentile(arr_icu, 2.5)), float(np.percentile(arr_icu, 97.5)))
         p_breach = float(np.mean(arr_icu > self.icu_capacity))
 
-        # Expected reduction relative to unmitigated estimate
-        baseline_inf = np.mean(arr_inf) * 1.8
-        arr_red = np.clip((baseline_inf - arr_inf) / baseline_inf * 100.0, 0.0, 100.0)
+        # Expected death reduction relative to paired unmitigated baseline
+        arr_red = np.clip((arr_base_dth - arr_dth) / arr_base_dth * 100.0, 0.0, 100.0)
         mean_red = float(np.mean(arr_red))
         red_ci = (float(np.percentile(arr_red, 2.5)), float(np.percentile(arr_red, 97.5)))
-        var_95 = float(np.percentile(arr_inf, 95.0))
+        var_95 = float(np.percentile(arr_dth, 95.0))
 
         return PolicyRiskProfile(
             policy_name=candidate_scenario.name,

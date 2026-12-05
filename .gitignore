@@ -14,6 +14,9 @@ downloads/
 eggs/
 .eggs/
 lib/
+!/web/src/lib/
+/web/src/lib/*
+!/web/src/lib/chartTheme.ts
 lib64/
 parts/
 sdist/
@@ -69,3 +72,5 @@ scripts/export_replay.py
 tests/test_replay_export.py
 skills-lock.json
 docs/transcripts/
+
+case_files/case_[0-9]*/

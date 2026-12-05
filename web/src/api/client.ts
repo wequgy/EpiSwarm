@@ -82,6 +82,7 @@ export const api = {
   // System & Health
   getHealth: () => request<HealthResponse>('/health'),
   getBackends: () => request<BackendsResponse>('/backends'),
+  getSystemHardware: () => request<Record<string, any>>('/system'),
 
   // Validation & Provenance
   getValidationCard: () => request<ValidationCardResponse>('/validation/card'),
@@ -272,5 +273,98 @@ export const api = {
     fetch(`/api/v2/runs/${jobId}/insights/overview`).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch Insights Overview`);
       return r.json() as Promise<InsightsOverviewResponse>;
+    }),
+
+  // v2 Parameter Schema & Case Files
+  getParametersSchema: () =>
+    fetch('/api/v2/parameters/schema').then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch parameter schema`);
+      return r.json() as Promise<Array<Record<string, any>>>;
+    }),
+  getRegionCompleteness: (regionId: string) =>
+    fetch(`/api/v2/regions/${encodeURIComponent(regionId)}/completeness`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch region completeness`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  listCaseFiles: () =>
+    fetch('/api/v2/case-files').then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to list case files`);
+      return r.json() as Promise<Array<Record<string, any>>>;
+    }),
+  getCaseFile: (caseId: string) =>
+    fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch case file`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  createCaseFile: (req: { title: string; description?: string; author?: string }) =>
+    fetch('/api/v2/case-files', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+    }).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to create case file`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  duplicateCaseFile: (caseId: string, newTitle: string) =>
+    fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/duplicate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ new_title: newTitle }),
+    }).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to duplicate case file`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  updateCaseSection: (caseId: string, sectionKey: string, data: Record<string, any>, user = 'health_authority_officer') =>
+    fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/sections/${encodeURIComponent(sectionKey)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data, user }),
+    }).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to save section`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  lockCaseFile: (caseId: string, runId: string) =>
+    fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/lock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run_id: runId }),
+    }).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to lock case file`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  compileCaseFile: (caseId: string) =>
+    fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/compile`, {
+      method: 'POST',
+    }).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to compile case file`);
+      return r.json() as Promise<Record<string, any>>;
+    }),
+  uploadCaseData: async (caseId: string, sectionKey: string, file: File, columnMapping: Record<string, string> = {}) => {
+    const fd = new FormData();
+    fd.append('section_key', sectionKey);
+    fd.append('column_mapping', JSON.stringify(columnMapping));
+    fd.append('file', file);
+    const r = await fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/upload`, {
+      method: 'POST',
+      body: fd,
+    });
+    if (!r.ok) {
+      let detail = `HTTP ${r.status}: Upload failed`;
+      try {
+        const d = await r.json();
+        if (d?.detail) detail = d.detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return r.json() as Promise<Record<string, any>>;
+  },
+  estimateCaseParameters: (regionName: string, population: number) =>
+    fetch(
+      `/api/v2/case-files/estimate?region_name=${encodeURIComponent(regionName)}&population=${encodeURIComponent(String(population))}`
+    ).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to estimate case parameters`);
+      return r.json() as Promise<Record<string, any>>;
     }),
 };

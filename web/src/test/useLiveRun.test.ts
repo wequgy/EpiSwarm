@@ -92,7 +92,7 @@ describe('useLiveRun server-driven hook (Phase R5-D)', () => {
 
   it('auto-runs to completion with zero user clicks and responds to ping', async () => {
     const h = mountHook('job_1');
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 80));
 
     const ws = MockWebSocket.instances[0];
     expect(ws.url).toContain('/api/v2/runs/job_1/live?since=0');
@@ -112,13 +112,13 @@ describe('useLiveRun server-driven hook (Phase R5-D)', () => {
 
   it('reconnects mid-run with since= and resumes with no duplicate or missing days', async () => {
     const h = mountHook('job_reconn');
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 80));
 
     const ws1 = MockWebSocket.instances[0];
     ws1.emitMessage({ type: 'state', job_id: 'job_reconn', state: 'running', reason: 'Running', current_day: 0, total_days: 4, progress: 0.25, user_paused: false, backend: 'rule' });
     ws1.emitMessage({ type: 'frame', frame: { job_id: 'job_reconn', day: 0, execution_state: 'running', global_counts: {}, area_metrics: {}, cumulative_deaths: 0, active_measures: [], narrative_events: [], wall_time_sec: 0.01, agent_days_per_sec: 1000, decisions_per_sec: 0, backend_status: 'rule' } });
     ws1.triggerClose();
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 80));
 
     expect(h.current.state?.state).toBe('running');
     expect(h.current.connection).toBe('reconnecting');
@@ -162,6 +162,54 @@ describe('useLiveRun server-driven hook (Phase R5-D)', () => {
 
     expect(h.current.state?.state).toBe('backend_error');
     expect(h.current.error).toContain('HTTP 500');
+    h.unmount();
+  });
+
+  it('fetches initial frames immediately and falls back to polling if WS stays silent for 5s', async () => {
+    vi.useFakeTimers();
+    const getLiveFramesSpy = vi.spyOn(api, 'getLiveFrames').mockResolvedValue([
+      {
+        job_id: 'job_watchdog',
+        day: 0,
+        execution_state: 'running',
+        global_counts: { S: 100, I: 1 },
+        area_metrics: {},
+        cumulative_deaths: 0,
+        active_measures: [],
+        narrative_events: [],
+        wall_time_sec: 0.01,
+        agent_days_per_sec: 1000,
+        decisions_per_sec: 0,
+        backend_status: 'rule',
+      },
+    ]);
+    const getRunStateSpy = vi.spyOn(api, 'getRunState').mockResolvedValue({
+      job_id: 'job_watchdog',
+      state: 'running',
+      reason: '',
+      current_day: 0,
+      total_days: 10,
+      progress: 0.1,
+      user_paused: false,
+      error: null,
+      backend: 'rule',
+    });
+
+    const h = mountHook('job_watchdog');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(getLiveFramesSpy).toHaveBeenCalledWith('job_watchdog', 0);
+    expect(h.current.frames.map((f) => f.day)).toEqual([0]);
+    expect(h.current.delayedPolling).toBe(false);
+
+    // Advance 5000ms with no WS frame/history arriving
+    await vi.advanceTimersByTimeAsync(5050);
+    expect(h.current.connection).toBe('polling');
+    expect(h.current.delayedPolling).toBe(true);
+
+    getLiveFramesSpy.mockRestore();
+    getRunStateSpy.mockRestore();
+    vi.useRealTimers();
     h.unmount();
   });
 });

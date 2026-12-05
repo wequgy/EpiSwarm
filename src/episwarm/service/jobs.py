@@ -81,6 +81,15 @@ class JobManager:
                     is_mock INTEGER NOT NULL DEFAULT 0
                 );
             """)
+            # Reconcile orphaned RUNNING/QUEUED jobs from prior server process
+            conn.execute(
+                """
+                UPDATE jobs
+                SET status = ?, error = COALESCE(error, 'Interrupted by server restart')
+                WHERE status IN (?, ?)
+                """,
+                (JobStatus.INTERRUPTED.value, JobStatus.RUNNING.value, JobStatus.QUEUED.value),
+            )
             conn.commit()
 
     def submit_job(self, req: RunCreateRequest, auto_play: bool = True) -> JobRecord:

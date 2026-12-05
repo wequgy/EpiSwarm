@@ -237,6 +237,9 @@ class SimulationService:
             except Exception:
                 pass
 
+        from episwarm.packs.completeness import get_region_status
+        p_status, is_syn = get_region_status(region_dir)
+
         run_card = RunCard(
             run_id=job_id,
             requested_mode=req.behavior_mode,
@@ -259,6 +262,10 @@ class SimulationService:
             ],
             replicate_count=req.n_replicates,
             trust_tier=trust_tier,
+            region_loaded=region_dir.name,
+            region_requested=req.region_id,
+            pack_status=p_status,
+            synthetic=is_syn,
         )
 
         summary = RunSummary(
@@ -273,12 +280,17 @@ class SimulationService:
             validation_status=val_status,
             validation_card_url="/api/v1/validation/card",
             is_mock=False,
+            banner="SYNTHETIC DATA" if is_syn else None,
             run_card=run_card,
+            region_loaded=region_dir.name,
+            region_requested=req.region_id,
+            pack_status=p_status,
+            synthetic=is_syn,
         )
 
         timeseries = self._build_timeseries(primary_results, job_id)
         spatial = self._build_spatial(primary_results, region_dir, job_id)
-        capacity = self._build_capacity(primary_results, job_id)
+        capacity = self._build_capacity(primary_results, job_id, region_dir=region_dir)
 
         return summary, timeseries, spatial, capacity
 
@@ -390,22 +402,30 @@ class SimulationService:
             is_mock=False,
         )
 
-    def _build_capacity(self, results: SimulationResults, job_id: str) -> CapacityOutput:
-        """Calculate hospital bed and ICU capacity utilization."""
+    def _build_capacity(self, results: SimulationResults, job_id: str, region_dir: Optional[Path] = None) -> CapacityOutput:
+        """Calculate hospital bed and ICU capacity utilization from real regional capacity (None when unavailable)."""
         hosp_demand = [float(v) for v in results.daily_hospital_demand]
         icu_demand = [float(v) for v in results.daily_icu_demand]
 
-        # Use 80th percentile or nominal bed threshold
-        hosp_cap = float(np.percentile(hosp_demand, 75)) if len(hosp_demand) > 0 else 500.0
-        icu_cap = float(np.percentile(icu_demand, 75)) if len(icu_demand) > 0 else 100.0
+        hosp_cap: Optional[float] = None
+        icu_cap: Optional[float] = None
+        if region_dir is not None:
+            from episwarm.engine.resources import RegionalResourceSystem
+            res_df = RegionalResourceSystem.compile_capacity_to_resources_df(region_dir)
+            if res_df is not None and not res_df.empty:
+                id_col = "resource_id" if "resource_id" in res_df.columns else ("resource_type" if "resource_type" in res_df.columns else None)
+                val_col = "nominal" if "nominal" in res_df.columns else ("capacity" if "capacity" in res_df.columns else None)
+                if id_col and val_col:
+                    hosp_rows = res_df[res_df[id_col].astype(str).str.lower() == "res_bed"]
+                    icu_rows = res_df[res_df[id_col].astype(str).str.lower() == "res_support"]
+                    if not hosp_rows.empty:
+                        hosp_cap = float(hosp_rows[val_col].sum())
+                    if not icu_rows.empty:
+                        icu_cap = float(icu_rows[val_col].sum())
 
-        if hosp_cap <= 0:
-            hosp_cap = 500.0
-        if icu_cap <= 0:
-            icu_cap = 100.0
-
-        hosp_overflow = sum(1 for d in hosp_demand if d > hosp_cap)
-        icu_overflow = sum(1 for d in icu_demand if d > icu_cap)
+        hosp_overflow = sum(1 for d in hosp_demand if d > hosp_cap) if hosp_cap is not None else None
+        icu_overflow = sum(1 for d in icu_demand if d > icu_cap) if icu_cap is not None else None
+        cap_status = "available" if (hosp_cap is not None or icu_cap is not None) else "unavailable"
 
         unmet = {}
         for k, v in results.daily_unmet_demand.items():
@@ -418,6 +438,7 @@ class SimulationService:
             job_id=job_id,
             hospital_capacity_beds=hosp_cap,
             icu_capacity_beds=icu_cap,
+            capacity_status=cap_status,
             daily_hospital_demand=hosp_demand,
             daily_icu_demand=icu_demand,
             overflow_days_hospital=hosp_overflow,

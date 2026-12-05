@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 
-def parse_age_band_bounds(band: str) -> Tuple[int, int]:
+def parse_age_band_bounds(band: str, strict: bool = False) -> Tuple[int, int]:
     """Parse age band string into (min_age, max_age) inclusive bounds.
 
     Supported formats:
@@ -20,14 +20,21 @@ def parse_age_band_bounds(band: str) -> Tuple[int, int]:
         try:
             return int(band[:-1]), 150
         except ValueError:
+            if strict:
+                raise ValueError(f"Unparseable age band: '{band}'")
             return 65, 150
     m = re.match(r"^(\d+)\s*[-–]\s*(\d+)$", band)
     if m:
-        return int(m.group(1)), int(m.group(2))
+        lo, hi = int(m.group(1)), int(m.group(2))
+        if strict and hi < lo:
+            raise ValueError(f"Invalid age band '{band}': upper < lower")
+        return lo, hi
     try:
         val = int(band)
         return val, val
     except ValueError:
+        if strict:
+            raise ValueError(f"Unparseable age band: '{band}'")
         return 0, 150
 
 

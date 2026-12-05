@@ -410,63 +410,70 @@ def compare_scenarios_endpoint(req: WhatIfRequest) -> Dict[str, Any]:
 # Gemini Policy Advisor Consultation (Stage B4 & R3.3)
 # ------------------------------------------------------------------------------
 class AdvisorConsultRequest(BaseModel):
+    job_id: Optional[str] = None
     prompt: Optional[str] = "Analyze current simulation state and provide policy recommendations."
     simulation_context: Optional[Dict[str, Any]] = None
 
 
 @app.post("/api/advisor/consult")
 async def consult_advisor(req: AdvisorConsultRequest):
-    """Consult the Gemini Policy Advisor to analyze simulation results and advise the health authority."""
+    """Consult the Gemini Policy Advisor using server-side stored run telemetry (no canned fallback)."""
     from episwarm.advisor.llm_client import LLMAgentRuntime
+    from episwarm.api.v1.runs import job_manager
 
     ctx = req.simulation_context or {}
-    job_id = ctx.get("job_id", "unspecified")
-    case_name = ctx.get("case_name", "Active Simulation Run")
-    pop_scale = ctx.get("population_scale", 50000)
-    scenario_policy = ctx.get("scenario_policy", "targeted_containment")
-    day = ctx.get("current_day", 60)
-    r_eff = ctx.get("r_effective", 1.0)
-    cases = ctx.get("active_cases", ctx.get("peak_infectious", 0))
-    peak_cases = ctx.get("peak_infectious", cases)
-    hosp_pct = ctx.get("hospital_occupancy_pct", 0)
-    peak_beds = ctx.get("peak_hospital_demand", 0)
-    bed_capacity = ctx.get("nominal_hospital_capacity", 1000)
-    breached = ctx.get("capacity_breached", False)
-    deaths = ctx.get("total_deaths", 0)
+    target_job_id = req.job_id or ctx.get("job_id")
+    summary = job_manager.get_summary(target_job_id) if target_job_id else None
+    cap = job_manager.get_capacity(target_job_id) if target_job_id else None
+    job = job_manager.get_job(target_job_id) if target_job_id else None
+
+    if summary is not None and job is not None:
+        case_name = f"{summary.region_loaded} ({summary.pack_status})"
+        pop_scale = summary.scale_agents
+        scenario_policy = summary.scenario_id
+        day = job.current_day
+        horizon = job.total_days
+        peak_cases = int(round(summary.metrics.peak_hospital_demand.mean))
+        peak_beds = int(round(summary.metrics.peak_hospital_demand.mean))
+        bed_capacity = int(round(cap.hospital_capacity_beds)) if cap else 0
+        breached = bool(cap and (cap.overflow_days_hospital > 0 or cap.overflow_days_icu > 0))
+        hosp_pct = round((peak_beds / bed_capacity) * 100, 1) if bed_capacity > 0 else None
+        deaths = int(round(summary.metrics.total_deaths.mean))
+        caveats = f"Validation: {summary.validation_status}; Synthetic: {summary.synthetic}; Pack status: {summary.pack_status}."
+    else:
+        return {
+            "available": False,
+            "status": "advisor_unavailable",
+            "model": "none",
+            "fallback": True,
+            "response": "Advisor unavailable: a valid completed job_id is required to build server-side telemetry.",
+        }
 
     system_prompt = (
         "You are the Senior Epidemiological Policy Advisor for EpiSwarm Studio, advising a government health authority. "
-        "Analyze the outbreak simulation trajectory honestly, rigorously, and objectively using the real simulation data provided. "
-        "Detect clinical hospital bed breaches, identify transmission drivers, evaluate compliance trade-offs, "
-        "and provide clear, structured, actionable policy interventions with estimated impacts. "
-        "Format your answer with clear markdown headings, bullet points, and high-priority recommendations."
+        "Analyze the outbreak simulation trajectory honestly, rigorously, and objectively using only the server-side telemetry provided. "
+        "Explicitly note data-quality caveats (synthetic/assumed inputs and validation status)."
     )
 
     user_query = req.prompt or "Provide comprehensive situation analysis and top 2 recommended policy interventions based on this simulation."
+    cap_line = (
+        f"{peak_beds:,} beds against {bed_capacity:,} capacity ({hosp_pct}% occupancy)"
+        if bed_capacity > 0
+        else f"{peak_beds:,} hospital demand (capacity unconstrained / not provided)"
+    )
     full_prompt = (
-        f"### Real Simulation Telemetry\n"
-        f"- **Job ID**: {job_id}\n"
+        f"### Server-Side Simulation Telemetry\n"
+        f"- **Job ID**: {target_job_id}\n"
         f"- **Case / Region**: {case_name}\n"
+        f"- **Data Caveats**: {caveats}\n"
         f"- **Synthetic Population Scale**: {pop_scale:,} agents\n"
         f"- **Active Intervention Scenario**: {scenario_policy}\n"
-        f"- **Simulated Timeline**: Day {day} (Complete 60-day horizon)\n"
-        f"- **Effective Reproduction Number R_eff**: {r_eff:.2f}\n"
-        f"- **Peak Active Infectious Cases**: {peak_cases:,} agents\n"
-        f"- **Peak Acute Hospital Demand**: {peak_beds:,} beds against {bed_capacity:,} nominal capacity ({hosp_pct}% occupancy)\n"
+        f"- **Simulated Timeline**: Day {day} of {horizon}\n"
+        f"- **Peak Acute Hospital Demand**: {cap_line}\n"
         f"- **Capacity Breach Status**: {'CRITICAL BREACH' if breached else 'WITHIN NOMINAL CAPACITY'}\n"
         f"- **Total Cumulative Deaths**: {deaths:,} fatalities\n\n"
         f"### Authority Official Inquiry:\n{user_query}"
     )
-
-    def fallback_analysis():
-        return (
-            f"### Automated Epidemiological Advisory: Simulation {job_id}\n\n"
-            f"- **Outbreak Burden**: Across a synthetic population of {pop_scale:,} agents, the epidemic recorded {peak_cases:,} peak active infections and {deaths:,} cumulative fatalities under policy `{scenario_policy}`.\n"
-            f"- **Clinical Capacity Assessment**: Peak acute hospital demand reached {peak_beds:,} beds ({hosp_pct}% of {bed_capacity:,} bed capacity). {'Capacity was exceeded, triggering unserved overflow mortality.' if breached else 'Healthcare demand remained within surge limits.'}\n\n"
-            f"#### High-Priority Policy Recommendations:\n"
-            f"1. **Targeted Mobility Suppression**: Implement graduated non-pharmaceutical interventions at onset to decelerate transmission before hospital strain reaches 75% capacity.\n"
-            f"2. **Capacity Mutual-Aid Protocol**: Establish dynamic patient transfer corridors to neighboring health districts during peak demand."
-        )
 
     runtime = LLMAgentRuntime(
         agent_name="health_authority_advisor",
@@ -475,19 +482,30 @@ async def consult_advisor(req: AdvisorConsultRequest):
 
     response_text, transcript = runtime.run(
         user_prompt=full_prompt,
-        fallback_fn=fallback_analysis,
+        fallback_fn=lambda: "ADVISOR_UNAVAILABLE",
     )
 
+    if transcript.fallback or response_text == "ADVISOR_UNAVAILABLE":
+        return {
+            "available": False,
+            "status": "advisor_unavailable",
+            "model": transcript.model,
+            "fallback": True,
+            "response": "Advisor unavailable: LLM backend is not reachable or not configured.",
+            "timestamp": transcript.timestamp,
+        }
+
     return {
+        "available": True,
+        "status": "ok",
         "model": transcript.model,
-        "fallback": transcript.fallback,
+        "fallback": False,
         "response": response_text,
         "timestamp": transcript.timestamp,
         "context_summary": {
             "day": day,
-            "r_effective": r_eff,
+            "horizon": horizon,
             "hospital_occupancy_pct": hosp_pct,
-            "active_cases": cases,
             "total_deaths": deaths,
         }
     }

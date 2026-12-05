@@ -1,8 +1,8 @@
 """Pydantic schemas for BehaviorPack configuration, rumor topics, and compliance dynamics (Spec 7 & 8)."""
 
 from enum import Enum
-from typing import Dict, List, Optional
-from pydantic import BaseModel, Field
+from typing import Dict, List, Literal, Optional
+from pydantic import BaseModel, Field, model_validator
 from episwarm.packs.schema import ProvenanceRecord
 
 
@@ -11,6 +11,25 @@ class QuestionType(str, Enum):
     CHOICE = "choice"
     SCORE = "score"
     NOUL = "noul"
+
+
+class QuestionEffect(BaseModel):
+    """Declares how a DecisionQuestion's chosen option maps to an engine state array."""
+    target: Literal[
+        "mask_protection",
+        "symptomatic_isolation",
+        "work_attendance",
+        "community_attendance",
+        "vaccination_uptake",
+    ]
+    option_values: Dict[str, float] = Field(
+        ...,
+        description=(
+            "Mapping from each declared option to a numeric factor in [0.0, 1.0]. "
+            "For mask_protection/symptomatic_isolation/vaccination_uptake: 1.0 = full adoption, 0.0 = none. "
+            "For work_attendance/community_attendance: contact scaling factor (1.0 = usual, 0.5 = reduced, 0.0 = avoid)."
+        ),
+    )
 
 
 class DecisionQuestion(BaseModel):
@@ -22,6 +41,24 @@ class DecisionQuestion(BaseModel):
         ...,
         description="Plain-language decision instructions. Must be self-contained as IDs are omitted in prompts."
     )
+    effect: Optional[QuestionEffect] = Field(
+        default=None,
+        description="Declared engine effect mapping each option to a transmission/behavior parameter.",
+    )
+
+    @model_validator(mode="after")
+    def validate_effect_declared(self) -> "DecisionQuestion":
+        if self.effect is None:
+            raise ValueError(
+                f"DecisionQuestion '{self.id}' has no declared engine effect (effect=None). "
+                "Every question must map to an engine parameter."
+            )
+        missing_opts = [opt for opt in self.options if opt not in self.effect.option_values]
+        if missing_opts:
+            raise ValueError(
+                f"DecisionQuestion '{self.id}' effect.option_values is missing options: {missing_opts}"
+            )
+        return self
 
 
 class TraitDistribution(BaseModel):
@@ -89,6 +126,49 @@ class BehaviorExecutionConfig(BaseModel):
     external_inflow_fraction: float = Field(
         default=0.05, ge=0.0, le=1.0,
         description="External patient inflow fraction into regional hospitals (status: assumed)"
+    )
+    # R6-C: Explicit Rule Policy Thresholds (status: assumed)
+    rule_mask_trust_enforcement_threshold: float = Field(
+        default=0.35, ge=0.0, le=1.0,
+        description="Rule mode threshold on trust * enforcement for mask adoption (status: assumed)"
+    )
+    rule_mask_risk_tolerance_threshold: float = Field(
+        default=0.35, ge=0.0, le=1.0,
+        description="Rule mode risk_tolerance ceiling for spontaneous mask adoption (status: assumed)"
+    )
+    rule_isolation_trust_threshold: float = Field(
+        default=0.35, ge=0.0, le=1.0,
+        description="Rule mode trust threshold for symptomatic isolation (status: assumed)"
+    )
+    rule_isolation_risk_tolerance_threshold: float = Field(
+        default=0.65, ge=0.0, le=1.0,
+        description="Rule mode risk_tolerance ceiling for symptomatic isolation (status: assumed)"
+    )
+    rule_work_avoid_enforcement_threshold: float = Field(
+        default=0.50, ge=0.0, le=1.0,
+        description="Rule mode enforcement threshold for workplace avoidance (status: assumed)"
+    )
+    rule_work_avoid_trust_threshold: float = Field(
+        default=0.40, ge=0.0, le=1.0,
+        description="Rule mode trust threshold for workplace avoidance (status: assumed)"
+    )
+    # R6-C: Isolation Realism Parameters (status: assumed)
+    symptom_onset_to_isolation_delay_days: float = Field(
+        default=0.0, ge=0.0,
+        description="Delay in days from symptom onset before isolation takes effect (status: assumed)"
+    )
+    fraction_who_ever_isolate: float = Field(
+        default=1.0, ge=0.0, le=1.0,
+        description="Maximum fraction of symptomatic agents who ever isolate (status: assumed)"
+    )
+    household_isolation_leakage: float = Field(
+        default=0.0, ge=0.0, le=1.0,
+        description="Residual non-household contact leakage while isolating (status: assumed)"
+    )
+    # R6-C: Student Mode Multipliers (status: assumed)
+    student_fatigue_horizon_scale: float = Field(
+        default=0.5, ge=0.0, le=2.0,
+        description="Fatigue ramp multiplier over horizon in student mode (status: assumed)"
     )
 
 

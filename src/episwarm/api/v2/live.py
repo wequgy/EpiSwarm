@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from episwarm.api.v1.runs import job_manager
+from episwarm.packs.completeness import get_region_completeness, list_valid_pack_ids
 from episwarm.packs.scenario import InterventionAction
 from episwarm.service.config import LIMITS
 from episwarm.service.estimator import ResourceEstimate, ResourceEstimator
@@ -83,13 +84,97 @@ def estimate_resources(
 # Unified Run Lifecycle (POST /v2/runs + state/frames/controls)
 # ==============================================================================
 
+@router.get("/regions/{region_id}/completeness")
+def region_completeness(region_id: str) -> Dict[str, Any]:
+    """Report present/MISSING contract files and degraded engine features for a region pack."""
+    rep = get_region_completeness(region_id)
+    if rep is None:
+        valid = list_valid_pack_ids()["regions"]
+        raise HTTPException(
+            status_code=404,
+            detail=f"Region pack '{region_id}' not found. Valid regions: {valid}",
+        )
+    return rep
+
+
+@router.post("/case-files/{case_id}/compile")
+def compile_case_file_endpoint(case_id: str) -> Dict[str, Any]:
+    """Compile an 8-section CaseFile into executable region/disease/scenario overrides."""
+    from episwarm.service.case_file import CaseFileService
+    svc = CaseFileService()
+    try:
+        return svc.compile_case_file(case_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @router.post("/runs", response_model=JobRecord, status_code=status.HTTP_201_CREATED)
 def create_and_start_run(req: RunCreateRequest):
-    """Preflight LLM connectivity when needed, create the single RunRunner, and auto-start it."""
-    if req.behavior_mode not in ("rule", "none") and not req.use_mock:
+    """Validate pack IDs, preflight LLM connectivity when needed, create RunRunner, and auto-start."""
+    valid = list_valid_pack_ids()
+    invalid_params = []
+    if req.region_id not in valid["regions"]:
+        invalid_params.append({
+            "name": "region_id",
+            "reason": f"Unknown region_id '{req.region_id}'. Valid regions: {valid['regions']}",
+            "type": "pack_not_found",
+        })
+    if req.disease_id not in valid["diseases"]:
+        invalid_params.append({
+            "name": "disease_id",
+            "reason": f"Unknown disease_id '{req.disease_id}'. Valid diseases: {valid['diseases']}",
+            "type": "pack_not_found",
+        })
+    if req.scenario_id not in valid["scenarios"]:
+        invalid_params.append({
+            "name": "scenario_id",
+            "reason": f"Unknown scenario_id '{req.scenario_id}'. Valid scenarios: {valid['scenarios']}",
+            "type": "pack_not_found",
+        })
+    b_id = getattr(req, "behavior_id", "default") or "default"
+    if b_id not in valid["behaviors"]:
+        invalid_params.append({
+            "name": "behavior_id",
+            "reason": f"Unknown behavior_id '{b_id}'. Valid behaviors: {valid['behaviors']}",
+            "type": "pack_not_found",
+        })
+    if invalid_params:
+        return JSONResponse(
+            status_code=422,
+            media_type="application/problem+json",
+            content={
+                "type": "https://episwarm.local/problems/unknown-pack-id",
+                "title": "Unknown pack identifier",
+                "status": 422,
+                "detail": "; ".join(p["reason"] for p in invalid_params),
+                "invalid_params": invalid_params,
+                "valid_ids": valid,
+            },
+        )
+
+    # Resolve effective behavior_mode: request override -> scenario pack -> 'rule'
+    effective_bm = req.behavior_mode
+    bm_source = "request"
+    if effective_bm is None:
+        try:
+            import yaml
+            from episwarm.packs.completeness import SCENARIOS_DIR
+            s_path = SCENARIOS_DIR / f"{req.scenario_id}.yaml"
+            if s_path.exists():
+                s_data = yaml.safe_load(s_path.read_text(encoding="utf-8")) or {}
+                if s_data.get("behavior_mode"):
+                    effective_bm = str(s_data["behavior_mode"])
+                    bm_source = "scenario"
+        except Exception:
+            pass
+        if effective_bm is None:
+            effective_bm = "rule"
+            bm_source = "default"
+
+    if effective_bm not in ("rule", "none") and not req.use_mock:
         try:
             from episwarm.service.llm_preflight import run_preflight
-            pf = run_preflight(mode=req.behavior_mode, refresh=True)
+            pf = run_preflight(mode=effective_bm, refresh=True)
             if not pf.get("ok", False):
                 return JSONResponse(
                     status_code=409,
@@ -107,7 +192,10 @@ def create_and_start_run(req: RunCreateRequest):
         except ImportError:
             pass
 
-    return job_manager.submit_job(req, auto_play=True)
+    job_rec = job_manager.submit_job(req, auto_play=True)
+    job_rec.behavior_mode_effective = effective_bm
+    job_rec.behavior_mode_source = bm_source
+    return job_rec
 
 
 @router.get("/runs/{job_id}/state")

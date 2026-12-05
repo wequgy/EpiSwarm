@@ -1,0 +1,40 @@
+{
+  "schema_version": "2.0",
+  "protocol_version": "v2",
+  "protocol_path": "docs/validation/PROTOCOL_WAVE1_PHASE5_v2.md",
+  "protocol_sha256": "77de8c5af012ae9a913abadd5931221a4153df9ba4a2b9d20aa482a57a83a4cf",
+  "v1_immutable_artifacts": {
+    "PROTOCOL_WAVE1_PHASE5.md": "a6f26dccfa1747e785120ee2d39980aa0232aa215e02e9cc813792e6c842a539",
+    "VALIDATION_CARD.json": "dbf0e2414315580bf563026394b9739884145cf78bf7b1080420465457112a3a",
+    "VALIDATION_REPORT.md": "a0fcec358e08601861224a7740c6041db3bdb570444048366b65ee824de60709",
+    "HELD_OUT_LOG.jsonl": "c2317b3a721ed384bcdcbfb17f5f78bb0aa8b431bbb926840a92d81405bd9c97"
+  },
+  "overall_status": "UNCALIBRATED",
+  "outcome": "Outcome 2 - Calibration unsuccessful (1/4 targets passed; optimizer converged at lower R0 bound)",
+  "independent_validation_status": "BLOCKED",
+  "held_out_status": {
+    "wave2": "COMPROMISED",
+    "wave3": "FAIL"
+  },
+  "phase6_recommendation": "NO-GO",
+  "wave1_calibration": {
+    "optimizer": "Nelder-Mead",
+    "converged": true,
+    "iterations": 30,
+    "eval_count": 75,
+    "loss_value": 0.4527,
+    "fitted_parameters": {
+      "r0": {"estimate": 2.0, "ci95": [2.0, 2.0], "bounds": [2.0, 3.8], "note": "pinned_at_lower_bound"},
+      "i0_seeds": {"estimate": 39, "ci95": [20.0, 77.9], "bounds": [20, 1500]},
+      "behavior_kappa": {"estimate": 0.0, "status": "fixed_none"}
+    },
+    "targets": {
+      "peak_timing_error_days": {"value": 1, "threshold": "<= 7", "passed": true},
+      "peak_magnitude_ratio": {"value": 0.294, "threshold": "[0.75, 1.33]", "passed": false},
+      "cumulative_deaths_rel_err_pct": {"value": 72.48, "threshold": "<= 20.0", "passed": false},
+      "spatial_arrival_spearman_rho": {"value": 0.092, "threshold": ">= 0.50 (p < 0.05)", "passed": false}
+    },
+    "targets_passed": 1,
+    "targets_total": 4
+  }
+}

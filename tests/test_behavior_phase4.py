@@ -19,11 +19,13 @@ def test_cache(tmp_path):
 
 @pytest.fixture
 def sample_question():
+    from episwarm.packs.behavior import QuestionEffect
     return DecisionQuestion(
         id="workplace_attendance",
         type=QuestionType.CHOICE,
         options=["usual", "reduced", "avoid"],
-        plain_instructions="Decide your workplace attendance based on current outbreak conditions."
+        plain_instructions="Decide your workplace attendance based on current outbreak conditions.",
+        effect=QuestionEffect(target="work_attendance", option_values={"usual": 1.0, "reduced": 0.5, "avoid": 0.0}),
     )
 
 

@@ -1,0 +1,98 @@
+{
+  "H1_Calibrated_RecipPOLYMOD": {
+    "ens_peak_day": 39,
+    "ens_peak_val": 144.0,
+    "ens_cum_deaths": 2880.8,
+    "peak_timing_err": 1,
+    "peak_ratio": 0.44,
+    "cum_dth_rel_err_pct": 65.42,
+    "post_lockdown_rt_mean": 0.897,
+    "final_s_pct_mean": 95.58,
+    "spatial_rho_mean": 0.0809,
+    "spatial_rho_sd": 0.2034
+  },
+  "H2_RawPOLYMOD_GB": {
+    "ens_peak_day": 70,
+    "ens_peak_val": 180.0,
+    "ens_cum_deaths": 2376.7,
+    "peak_timing_err": 32,
+    "peak_ratio": 0.551,
+    "cum_dth_rel_err_pct": 71.47,
+    "post_lockdown_rt_mean": 0.86,
+    "final_s_pct_mean": 96.45,
+    "spatial_rho_mean": 0.0925,
+    "spatial_rho_sd": 0.2657
+  },
+  "H3_CoMixP1_LockdownRef": {
+    "ens_peak_day": 46,
+    "ens_peak_val": 180.0,
+    "ens_cum_deaths": 3493.0,
+    "peak_timing_err": 8,
+    "peak_ratio": 0.551,
+    "cum_dth_rel_err_pct": 58.07,
+    "post_lockdown_rt_mean": 1.004,
+    "final_s_pct_mean": 96.05,
+    "spatial_rho_mean": 0.1272,
+    "spatial_rho_sd": 0.1289
+  },
+  "H4_InitSeeds_100": {
+    "ens_peak_day": 44,
+    "ens_peak_val": 180.0,
+    "ens_cum_deaths": 4573.3,
+    "peak_timing_err": 6,
+    "peak_ratio": 0.551,
+    "cum_dth_rel_err_pct": 45.1,
+    "post_lockdown_rt_mean": 0.863,
+    "final_s_pct_mean": 92.74,
+    "spatial_rho_mean": 0.0476,
+    "spatial_rho_sd": 0.0834
+  },
+  "H5_EarlierIntro_7dShift": {
+    "ens_peak_day": 62,
+    "ens_peak_val": 252.1,
+    "ens_cum_deaths": 3961.1,
+    "peak_timing_err": 24,
+    "peak_ratio": 0.771,
+    "cum_dth_rel_err_pct": 52.45,
+    "post_lockdown_rt_mean": 1.001,
+    "final_s_pct_mean": 93.11,
+    "spatial_rho_mean": 0.0809,
+    "spatial_rho_sd": 0.2034
+  },
+  "H6_MultiHub_Central_ASSUMED": {
+    "ens_peak_day": 65,
+    "ens_peak_val": 288.1,
+    "ens_cum_deaths": 3204.9,
+    "peak_timing_err": 27,
+    "peak_ratio": 0.881,
+    "cum_dth_rel_err_pct": 61.53,
+    "post_lockdown_rt_mean": 0.854,
+    "final_s_pct_mean": 95.79,
+    "spatial_rho_mean": 0.17,
+    "spatial_rho_sd": 0.119
+  },
+  "H7_AncestralR0_WorkC2_067": {
+    "ens_peak_day": 73,
+    "ens_peak_val": 396.1,
+    "ens_cum_deaths": 8678.4,
+    "peak_timing_err": 35,
+    "peak_ratio": 1.211,
+    "cum_dth_rel_err_pct": 4.18,
+    "post_lockdown_rt_mean": 0.952,
+    "final_s_pct_mean": 88.36,
+    "spatial_rho_mean": 0.1263,
+    "spatial_rho_sd": 0.1976
+  },
+  "H8_ObsNoise_None": {
+    "ens_peak_day": 56,
+    "ens_peak_val": 72.0,
+    "ens_cum_deaths": 900.2,
+    "peak_timing_err": 18,
+    "peak_ratio": 0.22,
+    "cum_dth_rel_err_pct": 89.19,
+    "post_lockdown_rt_mean": 0.897,
+    "final_s_pct_mean": 95.58,
+    "spatial_rho_mean": 0.0809,
+    "spatial_rho_sd": 0.2034
+  }
+}

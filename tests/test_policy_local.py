@@ -19,11 +19,13 @@ def local_cache(tmp_path):
 
 @pytest.fixture
 def mock_question():
+    from episwarm.packs.behavior import QuestionEffect
     return DecisionQuestion(
         id="mask_wearing",
         type=QuestionType.NOUL,
         options=["yes", "no"],
-        plain_instructions="Decide whether you will wear a mask in public venues."
+        plain_instructions="Decide whether you will wear a mask in public venues.",
+        effect=QuestionEffect(target="mask_protection", option_values={"yes": 1.0, "no": 0.0}),
     )
 
 
@@ -105,13 +107,15 @@ def test_prompt_sensitivity_5_paraphrases(local_cache):
     sit = SituationBucket("susceptible", "medium", "none", False)
     buck = AgentBucket("19-64", "service", False, "medium", "medium")
 
+    from episwarm.packs.behavior import QuestionEffect
     results = []
     for p_text in paraphrases:
         q = DecisionQuestion(
             id=f"mask_test_{hash(p_text)}",
             type=QuestionType.NOUL,
             options=["yes", "no"],
-            plain_instructions=p_text
+            plain_instructions=p_text,
+            effect=QuestionEffect(target="mask_protection", option_values={"yes": 1.0, "no": 0.0}),
         )
         probs = policy.decide(q, sit, buck)
         results.append(probs["yes"])

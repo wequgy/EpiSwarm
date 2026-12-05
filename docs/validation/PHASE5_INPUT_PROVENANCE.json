@@ -1,0 +1,40 @@
+{
+  "audit_date": "2026-12-05",
+  "overall_status": "UNCALIBRATED",
+  "independent_validation_status": "BLOCKED",
+  "google_mobility": {
+    "source": "Google LLC, Google COVID-19 Community Mobility Reports",
+    "source_url": "https://www.google.com/covid19/mobility/",
+    "csv_documentation_url": "https://www.google.com/covid19/mobility/data_documentation.html?hl=en",
+    "source_file": "evidence/raw/2020_GB_Region_Mobility_Report.csv",
+    "source_sha256": "fe7d19bab04ccd25352c53b4828d5eef49ae6d25cbf84f11fb83245b88c73dad",
+    "extract_file": "evidence/raw/google_mobility_greater_london_wave1.csv",
+    "extract_sha256": "501a6a908c6d1508768a6eff9a1722329f065b604ac3b6339f90e8b0f8e31c18",
+    "extraction": {
+      "sub_region_1": "Greater London",
+      "sub_region_2": "empty",
+      "first_date_inclusive": "2020-02-15",
+      "last_date_inclusive": "2020-05-31",
+      "sort_by": "date ascending",
+      "columns": "date plus all six percent-change-from-baseline columns",
+      "daily_rows": 107,
+      "matching_numeric_cells": 642,
+      "source_boroughs_in_window": 33,
+      "notes": "The extract contains only the regional aggregate. Its numeric cells are serialized as decimal-formatted strings. The original extraction command and download date were not recovered during preservation preparation."
+    },
+    "redistribution_review": "Keep source and extract local pending review of Google Terms of Service. The frozen protocol treats workplace visits as a proxy for contacts."
+  },
+  "polymod": {
+    "release_url": "https://zenodo.org/records/3874557",
+    "release_doi": "10.5281/zenodo.3874557",
+    "release_license": "CC-BY-NC-4.0",
+    "existing_ledger_license_label": "CC-BY-4.0",
+    "raw_sha256": {
+      "2008_Mossong_POLYMOD_contact_common.csv": "79a3f0db3fd5dca1c698a26260fb263e061711e82d99a3d26dd999191b0445a6",
+      "2008_Mossong_POLYMOD_hh_common.csv": "d3799cb076826a95e00a508169df59a9c448970536e87c3d4af1d818cdf56759",
+      "2008_Mossong_POLYMOD_participant_common.csv": "cccca443c96bd0f2d5768a5b4ab489d85265a4cb9e9cbc51f32b38d45dc6ae1a"
+    },
+    "derivation_metadata": "evidence/raw/polymod/polymod_gb_contacts_by_layer_london_reciprocal_metadata.json",
+    "redistribution_review": "Keep participant, household, and contact microdata local. Verify attribution and reuse rights for both aggregate matrices before including them."
+  }
+}

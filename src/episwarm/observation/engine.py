@@ -62,10 +62,10 @@ def sample_observation_noise(
     phi: float,
     rng: np.random.Generator
 ) -> np.ndarray:
-    """Sample noisy integer observations from expected means via Poisson or Negative Binomial."""
+    """Return expected counts (float64) when noise_type='none', or noisy integer samples for Poisson/NegBin."""
     means = np.maximum(0.0, mean_series.astype(np.float64))
     if noise_type == "none":
-        return np.round(means).astype(np.int64)
+        return means
     elif noise_type == "poisson":
         return rng.poisson(lam=means).astype(np.int64)
     elif noise_type == "negbin":

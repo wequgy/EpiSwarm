@@ -75,11 +75,13 @@ def test_financial_buffer_effect_on_isolation(test_pop):
 def test_prompt_shuffle_invariance():
     """Policy must be invariant to option ordering."""
     policy = RulePolicy()
+    from episwarm.packs.behavior import QuestionEffect
     q = DecisionQuestion(
         id="wear_mask",
         question="Do you wear a mask in public?",
         options=["yes", "no"],
-        plain_instructions="Decide whether to wear a mask in public spaces."
+        plain_instructions="Decide whether to wear a mask in public spaces.",
+        effect=QuestionEffect(target="mask_protection", option_values={"yes": 1.0, "no": 0.0}),
     )
     sit = SituationBucket(
         health_state_group="healthy",

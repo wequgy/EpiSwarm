@@ -144,7 +144,9 @@ def evaluate_daily_infections(
     compliance_acquisition_reduction: float = 0.30,
     age_band_labels: Optional[List[str]] = None,
     contact_network: Optional[ContactNetwork] = None,
-    calendar_multipliers: Optional[Dict[int, float]] = None
+    calendar_multipliers: Optional[Dict[int, float]] = None,
+    agent_work_scale: Optional[np.ndarray] = None,
+    agent_community_scale: Optional[np.ndarray] = None,
 ) -> np.ndarray:
     """Determine which susceptible agents contract infection on the current simulation day (Spec 4.1, 5.1, 5.2)."""
     susceptible_mask = (current_states == state_graph.idx_S)
@@ -234,14 +236,22 @@ def evaluate_daily_infections(
                 resolved_scalings.get("school", 1.0)
             )
 
+            work_loads = agent_loads * agent_work_scale if agent_work_scale is not None else agent_loads
+            work_scaling = resolved_scalings.get("work", 1.0)
+            if agent_work_scale is not None:
+                work_scaling = work_scaling * agent_work_scale
             lambda_work = compute_age_structured_layer_lambda(
-                effective_workplaces, agent_loads, agent_age_bands, M_work, beta,
-                resolved_scalings.get("work", 1.0)
+                effective_workplaces, work_loads, agent_age_bands, M_work, beta,
+                work_scaling
             )
 
+            comm_loads = agent_loads * agent_community_scale if agent_community_scale is not None else agent_loads
+            comm_scaling = resolved_scalings.get("community", 1.0)
+            if agent_community_scale is not None:
+                comm_scaling = comm_scaling * agent_community_scale
             lambda_comm = compute_age_structured_layer_lambda(
-                effective_comm, agent_loads, agent_age_bands, M_comm, beta,
-                resolved_scalings.get("community", 1.0)
+                effective_comm, comm_loads, agent_age_bands, M_comm, beta,
+                comm_scaling
             )
 
         else:
@@ -259,15 +269,21 @@ def evaluate_daily_infections(
                 resolved_scalings.get("school", 1.0) if isinstance(resolved_scalings.get("school", 1.0), float) else 1.0
             )
 
+            work_loads = agent_loads * agent_work_scale if agent_work_scale is not None else agent_loads
             lambda_work = compute_venue_layer_lambda_legacy(
-                effective_workplaces, agent_loads, beta * float(lw.get("work", 0.25)),
+                effective_workplaces, work_loads, beta * float(lw.get("work", 0.25)),
                 resolved_scalings.get("work", 1.0) if isinstance(resolved_scalings.get("work", 1.0), float) else 1.0
             )
+            if agent_work_scale is not None:
+                lambda_work *= agent_work_scale
 
+            comm_loads = agent_loads * agent_community_scale if agent_community_scale is not None else agent_loads
             lambda_comm = compute_community_layer_lambda_legacy(
-                effective_comm, agent_loads, beta * float(lw.get("community", 0.15)),
+                effective_comm, comm_loads, beta * float(lw.get("community", 0.15)),
                 resolved_scalings.get("community", 1.0) if isinstance(resolved_scalings.get("community", 1.0), float) else 1.0
             )
+            if agent_community_scale is not None:
+                lambda_comm *= agent_community_scale
 
         total_lambda = lambda_home + lambda_school + lambda_work + lambda_comm
 

@@ -101,9 +101,16 @@ class CoMixEmpiricalTeacher:
             tot["logit"] = np.log(tot["reduction"] / (1.0 - tot["reduction"]))
             tot["stringency"] = tot["Period"].map(COMIX_PERIOD_STRINGENCY).fillna(0.5)
             tot["vulnerability"] = tot["Participant age"].map(AGE_VULNERABILITY).fillna(0.3)
+            period_order = {p: i / 8.0 for i, p in enumerate(COMIX_PERIOD_STRINGENCY.keys())}
+            tot["fatigue"] = tot["Period"].map(period_order).fillna(0.0)
 
-            # Fit empirical OLS regression on logit scale
-            X = np.column_stack([np.ones(len(tot)), tot["stringency"].values, tot["vulnerability"].values])
+            # Fit 4-parameter empirical OLS regression on logit scale matching scripts/fit_behavior_comix.py
+            X = np.column_stack([
+                np.ones(len(tot)),
+                tot["stringency"].values,
+                tot["vulnerability"].values,
+                tot["fatigue"].values,
+            ])
             y = tot["logit"].values
             beta, residuals, rank, s = np.linalg.lstsq(X, y, rcond=None)
 
@@ -116,13 +123,13 @@ class CoMixEmpiricalTeacher:
                 "intercept": float(beta[0]),
                 "stringency": float(beta[1]),
                 "vulnerability": float(beta[2]),
-                "fatigue": -0.45,
+                "fatigue": float(beta[3]),
             }
             self.standard_errors = {
                 "intercept": float(se[0]),
                 "stringency": float(se[1]),
                 "vulnerability": float(se[2]),
-                "fatigue": 0.12,
+                "fatigue": float(se[3]),
             }
 
             for _, row in tot.iterrows():
@@ -161,6 +168,12 @@ class CoMixEmpiricalTeacher:
         period: Optional[str] = None
     ) -> Tuple[float, float]:
         """Return base prior probability and standard error for given question and demographic."""
+        if not self.calibrated:
+            from episwarm.ai.config import BackendUnavailable
+            raise BackendUnavailable(
+                f"CoMixEmpiricalTeacher is uncalibrated: {self.status}",
+                error_code="student_uncalibrated",
+            )
         # Map integer age to age band
         if age <= 4:
             ab = "0-4"
@@ -368,13 +381,17 @@ class TeacherEnsemble:
         """Compute cross-teacher agreement metrics between empirical CoMix and Gemini Decision 1."""
         from episwarm.behavior.buckets import AgentBucket, SituationBucket
         from episwarm.behavior.policy_gemini_decision import GeminiDecisionPolicy
-        from episwarm.packs.behavior import DecisionQuestion
+        from episwarm.packs.behavior import DecisionQuestion, QuestionEffect
 
         gemini_policy = GeminiDecisionPolicy()
         dummy_q = DecisionQuestion(
             id="isolate_symptomatic",
             plain_instructions="Decide whether to isolate when symptomatic",
             options=["isolate_strict", "routine"],
+            effect=QuestionEffect(
+                target="symptomatic_isolation",
+                option_values={"isolate_strict": 1.0, "routine": 0.0},
+            ),
         )
 
         p_comix_list = []

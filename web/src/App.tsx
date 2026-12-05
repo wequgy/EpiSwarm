@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from './components/Layout';
 
-import { CaseFile } from './pages/CaseFile';
-import { SimulateStage } from './pages/SimulateStage';
-import { Insights } from './pages/Insights';
-import { AgentExplorer } from './pages/AgentExplorer';
+const CaseFile = lazy(() => import('./pages/CaseFile').then((m) => ({ default: m.CaseFile })));
+const SimulateStage = lazy(() => import('./pages/SimulateStage').then((m) => ({ default: m.SimulateStage })));
+const Insights = lazy(() => import('./pages/Insights').then((m) => ({ default: m.Insights })));
+const AgentExplorer = lazy(() => import('./pages/AgentExplorer').then((m) => ({ default: m.AgentExplorer })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,7 +22,8 @@ export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <Routes>
+        <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading view...</div>}>
+          <Routes>
           <Route path="/" element={<Layout />}>
             {/* 3 Core Modes of EpiSwarm Studio v2 */}
             <Route index element={<Navigate to="/case-file" replace />} />
@@ -30,6 +32,7 @@ export const App: React.FC = () => {
             <Route path="insights" element={<Insights />} />
             <Route path="agents" element={<AgentExplorer />} />
             <Route path="runs/:runId/agents" element={<AgentExplorer />} />
+            <Route path="settings" element={<Settings />} />
 
             {/* Seamless Legacy Parity Aliases */}
             <Route path="runs" element={<Navigate to="/simulate" replace />} />
@@ -52,6 +55,7 @@ export const App: React.FC = () => {
             <Route path="*" element={<Navigate to="/case-file" replace />} />
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </QueryClientProvider>
   );

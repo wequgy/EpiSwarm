@@ -173,6 +173,12 @@ export interface RunnerStatePayload {
   decision_sources?: DecisionSources;
   backend: string;
   model?: string;
+  region_loaded?: string;
+  region_requested?: string;
+  pack_status?: string;
+  synthetic?: boolean;
+  behavior_mode_effective?: string;
+  behavior_mode_source?: string;
   created_at?: string;
 }
 
@@ -403,6 +409,10 @@ export interface LiveDayFrame {
   decisions_per_sec: number;
   backend_status: string;
   decision_sources?: DecisionSources;
+  region_loaded?: string;
+  region_requested?: string;
+  pack_status?: string;
+  synthetic?: boolean;
 }
 
 // Stage T-D: Population and Agent Explorer Types

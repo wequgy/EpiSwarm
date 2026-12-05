@@ -1,0 +1,146 @@
+{
+  "grid_r0_vs_workplace": [
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.4,
+      "i0": 10,
+      "work_str": 0.33,
+      "loss_mean": 0.3234,
+      "peak_day_mean": 67.5,
+      "peak_val_mean": 226.5,
+      "cum_deaths_mean": 6514.8
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.4,
+      "i0": 10,
+      "work_str": 0.55,
+      "loss_mean": 0.2964,
+      "peak_day_mean": 64.0,
+      "peak_val_mean": 197.1,
+      "cum_deaths_mean": 4170.6
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.4,
+      "i0": 10,
+      "work_str": 0.7,
+      "loss_mean": 0.2682,
+      "peak_day_mean": 55.0,
+      "peak_val_mean": 178.7,
+      "cum_deaths_mean": 4956.2
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.8,
+      "i0": 10,
+      "work_str": 0.33,
+      "loss_mean": 2.0412,
+      "peak_day_mean": 63.0,
+      "peak_val_mean": 645.6,
+      "cum_deaths_mean": 22998.0
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.8,
+      "i0": 10,
+      "work_str": 0.55,
+      "loss_mean": 1.2679,
+      "peak_day_mean": 56.0,
+      "peak_val_mean": 527.2,
+      "cum_deaths_mean": 18558.2
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.8,
+      "i0": 10,
+      "work_str": 0.7,
+      "loss_mean": 0.7846,
+      "peak_day_mean": 70.5,
+      "peak_val_mean": 425.4,
+      "cum_deaths_mean": 15175.5
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 3.2,
+      "i0": 10,
+      "work_str": 0.33,
+      "loss_mean": 2.6881,
+      "peak_day_mean": 59.0,
+      "peak_val_mean": 688.0,
+      "cum_deaths_mean": 26334.4
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 3.2,
+      "i0": 10,
+      "work_str": 0.55,
+      "loss_mean": 1.5716,
+      "peak_day_mean": 77.5,
+      "peak_val_mean": 643.7,
+      "cum_deaths_mean": 21428.4
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 3.2,
+      "i0": 10,
+      "work_str": 0.7,
+      "loss_mean": 1.3839,
+      "peak_day_mean": 45.0,
+      "peak_val_mean": 609.5,
+      "cum_deaths_mean": 20872.7
+    }
+  ],
+  "grid_twarmup_vs_i0": [
+    {
+      "t_warmup": "2020-02-03",
+      "r0": 2.8,
+      "i0": 2,
+      "work_str": 0.7,
+      "loss_mean": 0.4541,
+      "peak_day_mean": 19.0,
+      "peak_val_mean": 17.2,
+      "cum_deaths_mean": 88.6
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.8,
+      "i0": 5,
+      "work_str": 0.7,
+      "loss_mean": 0.3022,
+      "peak_day_mean": 46.5,
+      "peak_val_mean": 232.0,
+      "cum_deaths_mean": 6465.8
+    },
+    {
+      "t_warmup": "2020-02-15",
+      "r0": 2.8,
+      "i0": 15,
+      "work_str": 0.7,
+      "loss_mean": 0.5957,
+      "peak_day_mean": 53.0,
+      "peak_val_mean": 395.8,
+      "cum_deaths_mean": 11408.5
+    },
+    {
+      "t_warmup": "2020-02-22",
+      "r0": 2.8,
+      "i0": 25,
+      "work_str": 0.7,
+      "loss_mean": 0.296,
+      "peak_day_mean": 70.0,
+      "peak_val_mean": 245.5,
+      "cum_deaths_mean": 9045.8
+    },
+    {
+      "t_warmup": "2020-03-01",
+      "r0": 2.8,
+      "i0": 39,
+      "work_str": 0.7,
+      "loss_mean": 0.3076,
+      "peak_day_mean": 56.0,
+      "peak_val_mean": 153.5,
+      "cum_deaths_mean": 4305.6
+    }
+  ]
+}

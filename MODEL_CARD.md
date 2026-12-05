@@ -37,3 +37,12 @@ As documented in `docs/CAPABILITY_GAPS.md`, EpiSwarm Studio strictly forbids sur
 2. **Genomic Variant Drift**: Single circulating strain modeled per run.
 3. **Test-Trace-Isolate (TTI) Queueing**: Testing capacity caps and tracing delays are planned for S6.
 4. **Individual Point Prediction**: EpiSwarm Studio evaluates relative counterfactual policy deltas, not calendar date point predictions.
+
+
+---
+
+## 8. Multi-Scale Convergence & Resolution Guidance
+Based on the multi-scale convergence study (`docs/validation/CONVERGENCE_REPORT.md`) evaluating 5k, 20k, 50k, 100k, and 200k agents against authentic UKHSA spatial surveillance and NHS hospital data:
+- **Minimum Stable Resolution**: **50,000 agents** is designated as the recommended operational resolution for production policy planning.
+- **Between-Seed Variance**: Between-seed variance of healthcare ICU peaks and borough arrivals stabilizes substantially at $\ge 50,000$ agents.
+- **Discretization Granularity**: Discretization noise drops from 1 agent = 1,800 beds at 5k agents to 1 agent = 180 beds at 50k agents.

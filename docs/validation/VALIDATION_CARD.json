@@ -1,54 +1,57 @@
 {
-  "status": "UNVALIDATED",
+  "status": "UNCALIBRATED",
   "region": "Greater London Reference Pack (regions/reference_london)",
   "calibration_window": "Wave 1 (March 1 - May 31, 2020)",
+  "protocol_sha256": "a6f26dccfa1747e785120ee2d39980aa0232aa215e02e9cc813792e6c842a539",
   "calibrated_parameters": {
-    "R0_posterior_mean": 2.28,
+    "R0_posterior_mean": 2.8434,
     "R0_95_ci": [
-      2.202,
-      2.404
+      2.5638,
+      2.9838
     ],
-    "I0_initial_seeds": 34.2,
-    "kappa_npi_reduction": 0.829,
-    "kappa_95_ci": [
-      0.791,
-      0.848
+    "I0_initial_seeds": 24.0,
+    "I0_95_ci": [
+      20.6,
+      26.0
     ],
-    "generation_time_days": 4.0,
-    "delay_parameter": 5.34
+    "behavior_mode": "none",
+    "kappa_npi_reduction": 0.0,
+    "loss_value": 0.4208,
+    "converged": false
   },
-  "targets_passed": "0/2",
+  "targets_passed": "0/4",
   "targets": {
     "registered_deaths": {
-      "passed": true,
-      "peak_day_error": "0 days",
-      "peak_ratio": 1.0,
-      "cumulative_error": "0.37%",
-      "status": "IN-SAMPLE",
-      "in_sample": true,
-      "window": "Wave 1 (March 1 - May 31, 2020)"
+      "passed": false,
+      "peak_day_error": "50 days",
+      "peak_ratio": 0.514,
+      "cumulative_error": "55.33%",
+      "observed_cumulative": 8330.0,
+      "simulated_cumulative_mean": 3721.0,
+      "simulated_cumulative_std": 1470.1,
+      "status": "FAIL (IN-SAMPLE)",
+      "in_sample": true
+    },
+    "spatial_arrival_order": {
+      "passed": false,
+      "rank_correlation_rho": 0.0854,
+      "p_value": 0.647705,
+      "n_boroughs_compared": 31,
+      "threshold": ">= 0.60",
+      "method": "agent_simulator_15_seeds",
+      "status": "FAIL"
     },
     "healthcare_overflow": {
-      "passed": true,
-      "observed_peak_beds": 1057.0,
-      "simulated_peak_beds": 1092.3,
-      "peak_ratio": 1.033,
-      "observed_overflow_days": 22,
-      "simulated_overflow_days": 16.0,
-      "overflow_days_error": 6,
-      "thresholds": "peak ratio in [0.75, 1.25], overflow error <= 7 days",
-      "method": "agent_simulator_30_seeds_50000_agents_calibrated_h_icu",
-      "status": "IN-SAMPLE",
-      "in_sample": true,
-      "window": "Wave 1 (March 1 - May 31, 2020)"
+      "passed": false,
+      "status": "UNAVAILABLE",
+      "reason": "observed_cases.csv has 0/92 non-null hospitalized/occupied_beds in Wave 1 and London baseline bed capacity is MISSING."
     },
     "held_out_wave2": {
       "passed": false,
       "status": "COMPROMISED",
       "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
       "held_out_window": "London_Wave2_2020-09-01_to_2020-11-30",
-      "external_dataset_required": true,
-      "in_sample": false
+      "external_dataset_required": true
     },
     "held_out_wave3": {
       "passed": false,
@@ -59,121 +62,31 @@
       "peak_ratio": 0.295,
       "peak_day_error": "33 days",
       "cumulative_error": "93.0%",
-      "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days",
-      "in_sample": false,
-      "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%"
+      "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days"
     },
-    "spatial_arrival_ordering": {
-      "passed": true,
-      "spearman_rho": 0.814,
-      "threshold": ">= 0.60",
-      "method": "agent_simulator_30_seeds_50000_agents_multiseed",
-      "status": "IN-SAMPLE",
-      "in_sample": true,
-      "window": "Wave 1 (March 1 - May 31, 2020)"
+    "independent_validation": {
+      "passed": false,
+      "status": "BLOCKED",
+      "reason": "No untouched external holdout dataset available in repository (Wave 2 COMPROMISED, Wave 3 FAIL)."
     }
   },
   "ledger_authenticated": true,
-  "generated_at": "2026-11-17T15:25:40.892143+00:00",
+  "generated_at": "2026-12-05T10:41:32.341088+00:00",
   "assumptions": {
     "London Baseline ICU Capacity": {
-      "value": "800 beds",
-      "class": "Class C (Assumed)",
-      "bounds": "[700, 950] beds; nominal pre-surge baseline without Nightingale capacity"
+      "value": "MISSING (unavailable)",
+      "class": "Class C (Missing)",
+      "bounds": "Requires NHS England KH03 Q4 2019-20 & MSitRep Feb 2020"
     },
-    "ICU Admission Fraction": {
-      "value": "0.18",
+    "Contact Matrix Layer Split": {
+      "value": "0.35 home / 0.25 school / 0.25 work / 0.15 community",
       "class": "Class C (Assumed)",
-      "bounds": "[0.12, 0.22] of acute respiratory hospital admissions"
+      "bounds": "Applied to LSHTM CoMix Period 1 aggregate matrix"
     },
-    "ICU Length of Stay": {
-      "value": "Gamma(mean=13.0d, shape=2.0, scale=6.5)",
-      "class": "Class C (Assumed)",
-      "bounds": "[10.0, 16.0] days duration parameterization"
-    },
-    "Borough Centroid Coordinates": {
-      "value": "OpenStreetMap Nominatim place coordinates",
-      "class": "Class C (Assumed)",
-      "bounds": "ODbL place-name geocoder proxy for administrative polygon centroids"
-    },
-    "Hierarchical Behavior Compliance": {
-      "value": "beta_compliance = 1.65, beta_fatigue = 0.45",
-      "class": "Class C (Assumed)",
-      "bounds": "Assumed baseline archetype coefficients for social distancing adherence"
+    "Behavioral Calibration Coupling": {
+      "value": "Fixed behavior_mode=none (enable_behavior=False)",
+      "class": "Class C (Controlled Reference)",
+      "bounds": "Separated from epidemiological fitting; rule sensitivity mean=108.0 deaths"
     }
-  },
-  "model_version": "v3.1-calibrated",
-  "resolution_convergence": {
-    "benchmark_scale": 50000,
-    "benchmark_seeds": 30,
-    "benchmark_metrics": {
-      "peak_icu_ratio": 1.033,
-      "overflow_diff_days": 6,
-      "spatial_spearman_rho": 0.814
-    },
-    "high_res_subset_scale": 100000,
-    "high_res_subset_seeds": 5,
-    "high_res_subset_metrics": {
-      "peak_icu_ratio": 1.226,
-      "overflow_diff_days": 2,
-      "spatial_spearman_rho": 0.763
-    },
-    "status": "CONVERGED"
-  },
-  "parameter_provenance": {
-    "R0_posterior_mean": {
-      "window": "Wave 1",
-      "source_target": "registered_deaths"
-    },
-    "I0_initial_seeds": {
-      "window": "Wave 1",
-      "source_target": "registered_deaths"
-    },
-    "kappa_npi_reduction": {
-      "window": "Wave 1",
-      "source_target": "registered_deaths"
-    },
-    "calibrated_h_icu": {
-      "window": "Wave 1",
-      "source_target": "healthcare_overflow"
-    },
-    "multi_borough_importation_seeding": {
-      "window": "Wave 1",
-      "source_target": "spatial_arrival_ordering"
-    }
-  },
-  "failed_targets": [
-    {
-      "target": "held_out_wave2",
-      "status": "COMPROMISED",
-      "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
-      "details": {
-        "passed": false,
-        "status": "COMPROMISED",
-        "reason": "Auditor finding Y4: Prior evaluations accessed local held-out dataset without hash chaining or counter increments; dataset compromised for v3.0.0.",
-        "held_out_window": "London_Wave2_2020-09-01_to_2020-11-30",
-        "external_dataset_required": true,
-        "in_sample": false
-      }
-    },
-    {
-      "target": "held_out_wave3",
-      "status": "FAIL",
-      "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%",
-      "details": {
-        "passed": false,
-        "status": "FAIL",
-        "held_out_window": "London_Wave3_2020-12-01_to_2021-02-28",
-        "observed_peak_beds": 1220.0,
-        "simulated_peak_beds": 360.1,
-        "peak_ratio": 0.295,
-        "peak_day_error": "33 days",
-        "cumulative_error": "93.0%",
-        "thresholds": "peak ratio in [0.70, 1.30], timing error <= 10 days",
-        "in_sample": false,
-        "reason": "Peak ratio 0.295 outside [0.70, 1.30], timing error 33 days outside <= 10 days, cumulative error 93.0%"
-      }
-    }
-  ],
-  "fresh_dataset_guidance": "To establish genuine empirical validation without data snooping or overfitting: Do not re-tune on Wave 3. Obtain an external UKHSA / NHS surveillance dataset from an unobserved region outside this repository (e.g. Greater Manchester Wave 1 or Birmingham & West Midlands Wave 1) and evaluate via HeldOutEvaluationGate."
+  }
 }

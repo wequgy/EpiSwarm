@@ -20,6 +20,7 @@ class JobStatus(str, Enum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     CANCELLED = "CANCELLED"
+    INTERRUPTED = "INTERRUPTED"
 
 
 # ==============================================================================
@@ -97,12 +98,13 @@ class PackValidationResult(BaseModel):
 class RunCreateRequest(BaseModel):
     """Specification for launching a new simulation run job."""
     model_config = ConfigDict(extra="ignore")
+    case_id: Optional[str] = Field(default=None, description="Optional CaseFile ID to compile into region/disease/scenario overrides")
     region_id: str = Field(..., description="Region identifier")
     disease_id: str = Field(default="respiratory_generic", description="Pathogen pack identifier")
     scenario_id: str = Field(..., description="Scenario pack identifier (e.g. targeted_containment)")
     behavior_id: str = Field(default="default", description="Behavior pack identifier")
     scale_agents: int = Field(default=20000, ge=100, le=100000, description="Synthetic agent population size")
-    behavior_mode: str = Field(default="rule", description="Behavior policy mode: none | rule | student | decision_model | full_agent")
+    behavior_mode: Optional[str] = Field(default=None, description="Optional override for behavior policy mode: none | rule | student | decision_model | full_agent (None uses scenario pack default)")
     allow_degrade: bool = Field(default=False, description="Internal flag for explicit fallback continuation")
     enable_rumor: bool = Field(default=True, description="Enable rumor and misinformation dynamics")
     llm_deep_agents: int = Field(default=500, ge=0, le=5000, description="Number of deep agents receiving individual LLM decisions (D-1)")
@@ -129,6 +131,10 @@ class RunCard(BaseModel):
     assumed_or_synthetic_inputs: List[str] = Field(default_factory=list, description="List of uncalibrated or synthetic parameters")
     replicate_count: int = Field(default=1, description="Number of stochastic replicates executed")
     trust_tier: str = Field(default="Tier 3: Uncalibrated", description="Readiness/validation trust tier")
+    region_loaded: str = Field(default="", description="Actual region pack ID loaded")
+    region_requested: str = Field(default="", description="Requested region pack ID")
+    pack_status: str = Field(default="synthetic", description="user_supplied | sourced | assumed | synthetic")
+    synthetic: bool = Field(default=True, description="True if loaded region pack is synthetic")
 
 
 class JobRecord(BaseModel):
@@ -147,6 +153,8 @@ class JobRecord(BaseModel):
     results_summary: Optional[Dict[str, Any]] = Field(default=None, description="High-level metrics summary")
     is_mock: bool = Field(default=False, description="Whether generated via mock test fixture")
     run_card: Optional[RunCard] = Field(default=None, description="Execution provenance and audit run card")
+    behavior_mode_effective: Optional[str] = Field(default=None, description="Effective behavior mode after scenario fallback")
+    behavior_mode_source: Optional[str] = Field(default=None, description="Source of behavior_mode: request | scenario | default")
 
 
 class JobListResponse(BaseModel):
@@ -203,6 +211,10 @@ class RunSummary(BaseModel):
     is_mock: bool = Field(default=False, description="Flag indicating mock fixture data")
     banner: Optional[str] = Field(default=None, description="Banner message (e.g. MOCK DATA warning)")
     run_card: Optional[RunCard] = Field(default=None, description="Execution provenance and audit run card")
+    region_loaded: str = Field(default="", description="Actual region pack ID loaded")
+    region_requested: str = Field(default="", description="Requested region pack ID")
+    pack_status: str = Field(default="synthetic", description="user_supplied | sourced | assumed | synthetic")
+    synthetic: bool = Field(default=True, description="True if loaded region pack is synthetic")
 
 
 class TimeSeriesData(BaseModel):
@@ -249,12 +261,13 @@ class SpatialOutput(BaseModel):
 class CapacityOutput(BaseModel):
     """Hospital and ICU resource strain, capacity thresholds, and unmet demand."""
     job_id: str
-    hospital_capacity_beds: float
-    icu_capacity_beds: float
+    hospital_capacity_beds: Optional[float] = None
+    icu_capacity_beds: Optional[float] = None
+    capacity_status: str = "available"
     daily_hospital_demand: List[float]
     daily_icu_demand: List[float]
-    overflow_days_hospital: int
-    overflow_days_icu: int
+    overflow_days_hospital: Optional[int] = None
+    overflow_days_icu: Optional[int] = None
     overflow_deaths: int
     daily_unmet_demand: Dict[str, List[int]] = Field(default_factory=dict)
     is_mock: bool = False

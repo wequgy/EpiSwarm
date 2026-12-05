@@ -11,3 +11,11 @@
 *.jpeg binary
 *.ico binary
 *.zip binary
+
+# Preserve the original bytes of frozen Phase 5 outputs and derivation metadata.
+/docs/validation/phase5_identifiability_grid.json -text !eol
+/docs/validation/phase5_v2_calibration_results.json -text !eol
+/docs/validation/phase5_v2_sensitivity_results.json -text !eol
+/docs/validation/phase5_v4_calibration_results.json -text !eol
+/docs/validation/phase5_v4_sensitivity_results.json -text !eol
+/evidence/raw/polymod/polymod_gb_contacts_by_layer_london_reciprocal_metadata.json -text !eol

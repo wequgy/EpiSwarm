@@ -19,15 +19,18 @@ def run_optuna_search(
     pop: PopulationSoA,
     disease_pack: DiseasePack,
     base_scenario: ScenarioPack,
-    n_trials: int = 15
+    n_trials: int = 15,
+    cost_per_day_map: Optional[Dict[str, float]] = None,
 ) -> pd.DataFrame:
     """Multi-objective policy search over start timing, duration, and stringency using NSGA-II.
 
     Objectives to minimize:
     1. Cumulative fatalities
     2. Peak ICU occupancy
-    3. Economic cost proxy
+    3. Economic cost proxy (only when cost_per_day_map is supplied; otherwise 0.0)
     """
+    costs = cost_per_day_map or {}
+
     def objective(trial: optuna.Trial) -> Tuple[float, float, float]:
         # Sample intervention levers
         school_start = trial.suggest_int("school_start", 5, 25)
@@ -47,7 +50,7 @@ def run_optuna_search(
                 start_day=school_start,
                 end_day=school_start + school_duration,
                 stringency=school_stringency,
-                cost_per_day=1.0
+                cost_per_day=float(costs.get("school_closure", 0.0)),
             ),
             InterventionAction(
                 name="workplace_reduction",
@@ -56,7 +59,7 @@ def run_optuna_search(
                 start_day=work_start,
                 end_day=work_start + work_duration,
                 stringency=work_stringency,
-                cost_per_day=2.5
+                cost_per_day=float(costs.get("workplace_reduction", 0.0)),
             )
         ]
 

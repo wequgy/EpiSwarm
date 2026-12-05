@@ -49,3 +49,17 @@ When a user provides only aggregate (L0) inputs, the following assumptions are a
 
 ## 4. Sanitation Deficit Sensitivity
 1. Areas with water access scores $< 0.50$ or high open drainage are assumed to exhibit a $1.15\times$ multiplier on domestic and community transmission rates for contact-sensitive pathogens.
+
+---
+
+## 5. Rule-Mode Thresholds & Isolation Realism (`BehaviorExecutionConfig`, `status: assumed`)
+1. **Rule-Mode Decision Thresholds**:
+   - `rule_mask_trust_enforcement_threshold = 0.35`, `rule_mask_risk_tolerance_threshold = 0.35`
+   - `rule_isolation_trust_threshold = 0.35`, `rule_isolation_risk_tolerance_threshold = 0.65`
+   - `rule_work_avoid_enforcement_threshold = 0.50`, `rule_work_avoid_trust_threshold = 0.40`
+2. **Isolation Realism Parameters**:
+   - `symptom_onset_to_isolation_delay_days = 0.0` (configurable delay before isolation activates)
+   - `fraction_who_ever_isolate = 1.0` (ceiling on symptomatic isolation uptake)
+   - `household_isolation_leakage = 0.0` (residual external contact leakage during isolation)
+3. **Seeding Behavior Exemption**:
+   - `SeedingConfig.seeds_exempt_from_behavior = false` by default; if enabled, index cases do not adopt protective behavior.

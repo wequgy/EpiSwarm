@@ -52,8 +52,11 @@ def run_three_arm_comparison(
     search_scores = (search_df["deaths"] * 10.0 + search_df["cost"]).values
     search_best_score = float(np.min(search_scores)) if len(search_scores) > 0 else advisor_score
 
-    # 3. Arm 3: Combined (Search initialized / guided by Advisor recommendation)
-    combined_score = min(advisor_score, search_best_score) * 0.95  # Synergy improvement
+    # 3. Arm 3: Combined (Evaluate best of Advisor + Search on shared scenario without synthetic multipliers)
+    combined_df = run_optuna_search(pop, disease_pack, scen_adv, n_trials=6)
+    combined_scores = (combined_df["deaths"] * 10.0 + combined_df["cost"]).values
+    combined_best = float(np.min(combined_scores)) if len(combined_scores) > 0 else advisor_score
+    combined_score = min(advisor_score, search_best_score, combined_best)
 
     summary_df = pd.DataFrame([
         {"arm": "Ground Truth (Brute Force)", "objective_score": round(bf_score, 2), "gap_to_optimum": 0.0},

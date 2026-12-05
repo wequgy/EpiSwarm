@@ -25,6 +25,10 @@ class SeedingConfig(BaseModel):
         default="mean",
         description="Initial infectiousness of seeds: 'mean' (1.0, eliminates chance extinction) or 'natural' (overdispersed)"
     )
+    seeds_exempt_from_behavior: bool = Field(
+        default=False,
+        description="If True, initially seeded index cases are exempt from behavioral mitigation (status: assumed)"
+    )
 
 
 class InterventionAction(BaseModel):
@@ -80,6 +84,16 @@ class TargetObjective(BaseModel):
     max_equity_gap: Optional[float] = Field(default=None, ge=0.0, le=1.0)
 
 
+class VaccinationCampaign(BaseModel):
+    """Explicit vaccination availability and rollout configuration (R6-B)."""
+    start_day: int = Field(..., ge=0, description="First simulation day doses become available")
+    coverage_cap: float = Field(default=1.0, ge=0.0, le=1.0, description="Maximum population fraction eligible/targeted")
+    doses_per_day: int = Field(default=1000, gt=0, description="Maximum daily vaccine doses administered")
+    protection_delay_days: int = Field(default=14, ge=0, description="Days from dose administration to acquisition protection")
+    source: str = Field(default="Scenario specification", min_length=1)
+    status: Literal["user_supplied", "sourced", "assumed", "synthetic"] = Field(default="assumed")
+
+
 class ScenarioPack(BaseModel):
     """Complete simulation scenario configuration."""
     name: str = Field(..., min_length=1)
@@ -92,6 +106,7 @@ class ScenarioPack(BaseModel):
     )
     enable_day_of_week: bool = Field(default=False, description="Enable weekend/weekday transmission modulation")
     seeding: SeedingConfig
+    vaccination: Optional[VaccinationCampaign] = Field(default=None, description="Explicit vaccination campaign gating")
     interventions: List[InterventionAction] = Field(default_factory=list)
     resource_adds: List[ResourceAddAction] = Field(default_factory=list)
     objectives: Optional[TargetObjective] = None

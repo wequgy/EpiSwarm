@@ -24,10 +24,15 @@ def compose_households(
         return np.empty(0, dtype=np.int32)
 
     adult_indices = np.where(agent_ages >= 18)[0]
+    working_adults = np.where((agent_ages >= 18) & (agent_ages < 65))[0]
+    elder_adults = np.where(agent_ages >= 65)[0]
     child_indices = np.where(agent_ages < 18)[0]
 
-    rng.shuffle(adult_indices)
+    rng.shuffle(working_adults)
+    rng.shuffle(elder_adults)
     rng.shuffle(child_indices)
+    # Order seeded adults so working-age adults occupy the first households (receivers for children)
+    adult_indices = np.concatenate([working_adults, elder_adults])
 
     # Estimate number of households
     n_households = max(1, int(round(n_agents / max(1.0, target_mean_size))))
@@ -42,20 +47,27 @@ def compose_households(
         adult_idx = adult_indices[h_id]
         household_ids[adult_idx] = h_id
 
-    # 2. Pool remaining agents (remaining adults + all children)
-    remaining_adults = adult_indices[n_households:]
-    remaining_pool = np.concatenate([remaining_adults, child_indices])
-    rng.shuffle(remaining_pool)
+    # 2. Assign children preferentially to households headed by working-age adults (18-64) when available
+    n_working_hh = min(n_households, len(working_adults))
+    if len(child_indices) > 0:
+        if n_working_hh > 0:
+            child_weights = rng.gamma(shape=2.0, scale=1.0, size=n_working_hh)
+            child_weights /= child_weights.sum()
+            chosen_child_hh = rng.choice(n_working_hh, size=len(child_indices), p=child_weights)
+        else:
+            child_weights = rng.gamma(shape=2.0, scale=1.0, size=n_households)
+            child_weights /= child_weights.sum()
+            chosen_child_hh = rng.choice(n_households, size=len(child_indices), p=child_weights)
+        for agent_idx, h_id in zip(child_indices, chosen_child_hh):
+            household_ids[agent_idx] = h_id
 
-    # 3. Draw random household sizes using truncated Poisson-like distribution
-    # Distribute remaining agents across the existing households
-    if len(remaining_pool) > 0:
-        # Generate random weights for each household to receive additional members
+    # 3. Distribute remaining adults across all households
+    remaining_adults = adult_indices[n_households:]
+    if len(remaining_adults) > 0:
         weights = rng.gamma(shape=2.0, scale=1.0, size=n_households)
         weights /= weights.sum()
-
-        chosen_h_ids = rng.choice(n_households, size=len(remaining_pool), p=weights)
-        for agent_idx, h_id in zip(remaining_pool, chosen_h_ids):
+        chosen_h_ids = rng.choice(n_households, size=len(remaining_adults), p=weights)
+        for agent_idx, h_id in zip(remaining_adults, chosen_h_ids):
             household_ids[agent_idx] = h_id
 
     # Invariant assertion: every household has at least one adult

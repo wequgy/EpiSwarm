@@ -69,8 +69,10 @@ class SimulationSession:
         deep_agent_count: int = 500,
         max_llm_calls_per_day: Optional[int] = None,
         sampled_agent_ids: Optional[np.ndarray] = None,
+        config_provenance: Optional[Dict[str, Any]] = None,
     ):
         self.t_sim_start = time.perf_counter()
+        self.config_provenance = config_provenance or {}
         self.pop = pop
         self.disease_pack = disease_pack
         self.scenario_pack = scenario_pack
@@ -123,7 +125,7 @@ class SimulationSession:
             self.effective_enable_behavior = self.effective_mode != "none"
 
         self.layer_matrices = parse_layer_contact_matrices(contacts_df, self.age_bands, self.layer_weights)
-        self.target_r0 = disease_pack.transmission.r0 or 2.5
+        self.target_r0 = float(disease_pack.transmission.r0) if disease_pack.transmission.r0 is not None else 2.5
 
         # Skip beta calibration if resuming from checkpoint (which already holds calib_beta)
         if checkpoint is None:
@@ -180,7 +182,10 @@ class SimulationSession:
             area_id_to_int=pop.area_id_to_int,
             unserved_config=disease_pack.unserved_outcome,
             external_inflow_fraction=self.exec_cfg.external_inflow_fraction,
+            sampling_ratio=pop.sampling_ratio,
         )
+        if not self.resource_system.has_capacity:
+            self.unlimited_resources = True
         for res_add in scenario_pack.resource_adds:
             if res_add.start_day == 0:
                 self.resource_system.apply_resource_addition(res_add)
@@ -223,8 +228,19 @@ class SimulationSession:
         else:
             self.memory_store = AgentMemoryStore(pop.n_agents)
 
-        self.deep_agents = np.arange(min(deep_agent_count, pop.n_agents), dtype=np.int32)
+        if checkpoint is not None and getattr(checkpoint, "deep_agents", None) is not None:
+            self.deep_agents = np.copy(checkpoint.deep_agents)
+        else:
+            self.deep_agents = self._select_stratified_deep_agents(deep_agent_count)
         self.student_teacher = CoMixEmpiricalTeacher() if self.effective_mode == "student" else None
+        if self.effective_mode == "student":
+            from episwarm.behavior.teacher_student import VectorizedStudentEvaluator
+            self.student_evaluator: Optional[VectorizedStudentEvaluator] = VectorizedStudentEvaluator()
+            if self.policy_backend != "locallogprob":
+                # Local Ollama student model unavailable; explicitly label teacher-assisted fallback
+                self.policy_backend = "student_comix_vectorized (fallback)"
+        else:
+            self.student_evaluator = None
 
         self.decision_source_counts: Dict[str, int] = {
             "decision_model": 0,
@@ -237,14 +253,31 @@ class SimulationSession:
         if checkpoint and getattr(checkpoint, "decision_counts", None):
             self.decision_source_counts.update(checkpoint.decision_counts)
 
+        from episwarm.packs.behavior import QuestionEffect
         self.decision_questions = (
             behavior_pack.questions
             if behavior_pack and behavior_pack.questions
             else [
-                DecisionQuestion(id="wear_mask", type="noul", options=["yes", "no"], plain_instructions="Decide whether to wear a mask in public venues."),
-                DecisionQuestion(id="isolate_symptomatic", type="noul", options=["yes", "no"], plain_instructions="Decide whether to isolate at home when symptomatic."),
-                DecisionQuestion(id="workplace_attendance", type="choice", options=["usual", "reduced", "avoid"], plain_instructions="Decide whether to attend workplace as usual, reduced, or avoid."),
-                DecisionQuestion(id="accept_vaccine", type="noul", options=["yes", "no"], plain_instructions="Decide whether to accept vaccination if offered."),
+                DecisionQuestion(
+                    id="wear_mask", type="noul", options=["yes", "no"],
+                    plain_instructions="Decide whether to wear a mask in public venues.",
+                    effect=QuestionEffect(target="mask_protection", option_values={"yes": 1.0, "no": 0.0}),
+                ),
+                DecisionQuestion(
+                    id="isolate_symptomatic", type="noul", options=["yes", "no"],
+                    plain_instructions="Decide whether to isolate at home when symptomatic.",
+                    effect=QuestionEffect(target="symptomatic_isolation", option_values={"yes": 1.0, "no": 0.0}),
+                ),
+                DecisionQuestion(
+                    id="workplace_attendance", type="choice", options=["usual", "reduced", "avoid"],
+                    plain_instructions="Decide whether to attend workplace as usual, reduced, or avoid.",
+                    effect=QuestionEffect(target="work_attendance", option_values={"usual": 1.0, "reduced": 0.5, "avoid": 0.0}),
+                ),
+                DecisionQuestion(
+                    id="accept_vaccine", type="noul", options=["yes", "no"],
+                    plain_instructions="Decide whether to accept vaccination if offered.",
+                    effect=QuestionEffect(target="vaccination_uptake", option_values={"yes": 1.0, "no": 0.0}),
+                ),
             ]
         )
 
@@ -252,7 +285,15 @@ class SimulationSession:
         self.agent_masking = np.zeros(pop.n_agents, dtype=bool)
         self.agent_isolating = np.zeros(pop.n_agents, dtype=bool)
         self.agent_work_avoid = np.zeros(pop.n_agents, dtype=bool)
+        self.agent_work_scale = np.ones(pop.n_agents, dtype=np.float32)
+        self.agent_community_scale = np.ones(pop.n_agents, dtype=np.float32)
         self.agent_vaccinated = np.zeros(pop.n_agents, dtype=bool)
+        self.agent_vax_willing = np.zeros(pop.n_agents, dtype=bool)
+        self.agent_vax_dose_day = np.full(pop.n_agents, -1, dtype=np.int32)
+        self._recorded_rumor_heard: set = set()
+        self.seed_agent_mask = np.zeros(pop.n_agents, dtype=bool)
+        self.symptom_onset_day = np.full(pop.n_agents, -1, dtype=np.int32)
+        self.ever_isolates = self.rng.random(pop.n_agents) < self.exec_cfg.fraction_who_ever_isolate
         self.prev_area_measures_desc = {aid: "none" for aid in range(self.n_areas)}
         self.prev_area_risk_bands = np.full(self.n_areas, "low", dtype=object)
         self.n_states = self.state_graph.n_states
@@ -268,6 +309,7 @@ class SimulationSession:
         self.daily_incident_hospitalized = np.zeros(self.horizon, dtype=np.int32)
         self.daily_incident_icu = np.zeros(self.horizon, dtype=np.int32)
         self.daily_incident_deaths = np.zeros(self.horizon, dtype=np.int32)
+        self.daily_unmet_demand: Dict[str, np.ndarray] = {}
         self.daily_sampled_states: Dict[int, List[str]] = {}
 
         if checkpoint is None:
@@ -292,16 +334,24 @@ class SimulationSession:
 
             area_seeds = getattr(seeding, "area_seeds", None)
             if area_seeds:
+                unknown_areas = [aid_str for aid_str in area_seeds if aid_str not in pop.area_id_to_int]
+                if unknown_areas:
+                    raise ValueError(f"Unknown seeding area_id(s) in area_seeds: {unknown_areas}")
                 seed_chosen_list = []
                 for aid_str, count in area_seeds.items():
-                    if aid_str in pop.area_id_to_int and count > 0:
+                    if count > 0:
                         aid_int = pop.area_id_to_int[aid_str]
                         el = np.where(pop.area_id == aid_int)[0]
                         if len(el) > 0:
                             chosen_el = self.rng.choice(el, size=min(len(el), count), replace=False)
                             seed_chosen_list.extend(chosen_el)
                 seed_chosen = np.array(seed_chosen_list, dtype=np.int32) if seed_chosen_list else np.empty(0, dtype=np.int32)
-            elif seeding.area_id and seeding.area_id in pop.area_id_to_int:
+            elif seeding.area_id and seeding.area_id != "ALL" and not getattr(seeding, "seed_all_areas", False):
+                if seeding.area_id not in pop.area_id_to_int:
+                    raise ValueError(
+                        f"Unknown seeding area_id '{seeding.area_id}' not present in region areas; "
+                        f"refusing silent fallback to population-wide seeding."
+                    )
                 target_aid_int = pop.area_id_to_int[seeding.area_id]
                 eligible = np.where(pop.area_id == target_aid_int)[0]
                 n_seed = min(len(eligible), seeding.initial_cases_per_area)
@@ -312,7 +362,10 @@ class SimulationSession:
                 seed_chosen = self.rng.choice(eligible, size=n_seed, replace=False)
 
             if len(seed_chosen) > 0:
+                self.seed_agent_mask[seed_chosen] = True
                 self.states[seed_chosen] = seeded_state_idx
+                if self.state_graph.idx_symp >= 0 and seeded_state_idx == self.state_graph.idx_symp:
+                    self.symptom_onset_day[seed_chosen] = 0
                 self.dwell_remaining[seed_chosen] = self.state_graph.sample_state_dwell_time(
                     seeded_state_idx, len(seed_chosen), self.rng
                 )
@@ -371,6 +424,16 @@ class SimulationSession:
                 self.rumor_engine.beliefs = np.copy(checkpoint.current_rumor_beliefs)
             if self.compliance_engine and getattr(checkpoint, "current_compliance_fatigue", None) is not None:
                 self.compliance_engine.fatigue = np.copy(checkpoint.current_compliance_fatigue)
+            if getattr(checkpoint, "agent_work_scale", None) is not None:
+                self.agent_work_scale = np.copy(checkpoint.agent_work_scale)
+            if getattr(checkpoint, "agent_community_scale", None) is not None:
+                self.agent_community_scale = np.copy(checkpoint.agent_community_scale)
+            if getattr(checkpoint, "seed_agent_mask", None) is not None:
+                self.seed_agent_mask = np.copy(checkpoint.seed_agent_mask)
+            if getattr(checkpoint, "symptom_onset_day", None) is not None:
+                self.symptom_onset_day = np.copy(checkpoint.symptom_onset_day)
+            if getattr(checkpoint, "ever_isolates", None) is not None:
+                self.ever_isolates = np.copy(checkpoint.ever_isolates)
 
     @property
     def is_completed(self) -> bool:
@@ -378,6 +441,44 @@ class SimulationSession:
 
     def inject_intervention(self, action: InterventionAction) -> None:
         self.scenario_pack.interventions.append(action)
+
+    def _select_stratified_deep_agents(self, target_count: int) -> np.ndarray:
+        """Select deep agents via proportional stratified sampling across area x age_band x comorbidity (R6-D)."""
+        n = self.pop.n_agents
+        if target_count <= 0 or n == 0:
+            return np.empty(0, dtype=np.int32)
+        if target_count >= n:
+            return np.arange(n, dtype=np.int32)
+
+        comorb = (self.pop.risk_factor_bits > 0).astype(np.int32)
+        strata_keys = (
+            self.pop.area_id.astype(np.int64) * 1000
+            + self.agent_age_bands_int.astype(np.int64) * 10
+            + comorb.astype(np.int64)
+        )
+        uniq_strata, inv, counts = np.unique(strata_keys, return_inverse=True, return_counts=True)
+        exact_alloc = (counts.astype(np.float64) / float(n)) * float(target_count)
+        alloc = np.floor(exact_alloc).astype(np.int32)
+        remainder = int(target_count - np.sum(alloc))
+        if remainder > 0:
+            frac = exact_alloc - alloc
+            order = np.argsort(-frac)
+            for idx_s in order[:remainder]:
+                if alloc[idx_s] < counts[idx_s]:
+                    alloc[idx_s] += 1
+
+        chosen_parts = []
+        for s_i, k_take in enumerate(alloc):
+            if k_take <= 0:
+                continue
+            members = np.where(inv == s_i)[0]
+            if k_take >= len(members):
+                chosen_parts.append(members)
+            else:
+                chosen_parts.append(self.rng.choice(members, size=int(k_take), replace=False))
+        if not chosen_parts:
+            return np.empty(0, dtype=np.int32)
+        return np.sort(np.concatenate(chosen_parts).astype(np.int32))
 
     def build_checkpoint(self, day: Optional[int] = None) -> SimulationCheckpoint:
         d = self.current_day if day is None else day
@@ -419,7 +520,79 @@ class SimulationSession:
             current_compliance_fatigue=np.copy(self.compliance_engine.fatigue) if self.compliance_engine else None,
             memory_store=self.memory_store,
             decision_counts=dict(self.decision_source_counts),
+            deep_agents=np.copy(self.deep_agents),
+            agent_work_scale=np.copy(self.agent_work_scale),
+            agent_community_scale=np.copy(self.agent_community_scale),
+            seed_agent_mask=np.copy(self.seed_agent_mask),
+            symptom_onset_day=np.copy(self.symptom_onset_day),
+            ever_isolates=np.copy(self.ever_isolates),
         )
+
+    def _apply_question_effect(
+        self,
+        q: DecisionQuestion,
+        idx: int,
+        act: str,
+        is_symp: bool,
+        vax_available: bool,
+    ) -> None:
+        """Apply a single agent's chosen option via the question's declared QuestionEffect."""
+        eff = q.effect
+        if eff is None:
+            return
+        val = float(eff.option_values.get(act, 0.0))
+        if eff.target == "mask_protection":
+            self.agent_masking[idx] = val >= 0.5
+        elif eff.target == "symptomatic_isolation":
+            self.agent_isolating[idx] = (val >= 0.5) if is_symp else False
+        elif eff.target == "work_attendance":
+            self.agent_work_scale[idx] = val
+            self.agent_work_avoid[idx] = val < 0.99
+        elif eff.target == "community_attendance":
+            self.agent_community_scale[idx] = val
+        elif eff.target == "vaccination_uptake":
+            if vax_available:
+                self.agent_vax_willing[idx] = val >= 0.5
+
+    @staticmethod
+    def _distort_probs_by_rumor(
+        q: DecisionQuestion,
+        probs: Dict[str, float],
+        mask_red: float,
+        iso_red: float,
+        vax_red: float,
+        att_boost: float,
+    ) -> Dict[str, float]:
+        """Modulate option probabilities using active rumor belief distortions (Spec 7.4)."""
+        eff = q.effect
+        if eff is None:
+            return probs
+        out = dict(probs)
+        changed = False
+        if eff.target == "mask_protection" and mask_red > 0.0:
+            for opt, v in eff.option_values.items():
+                if v >= 0.5 and opt in out:
+                    out[opt] *= max(0.05, 1.0 - mask_red)
+                    changed = True
+        elif eff.target == "symptomatic_isolation" and iso_red > 0.0:
+            for opt, v in eff.option_values.items():
+                if v >= 0.5 and opt in out:
+                    out[opt] *= max(0.05, 1.0 - iso_red)
+                    changed = True
+        elif eff.target == "vaccination_uptake" and vax_red > 0.0:
+            for opt, v in eff.option_values.items():
+                if v >= 0.5 and opt in out:
+                    out[opt] *= max(0.05, 1.0 - vax_red)
+                    changed = True
+        elif eff.target in ("work_attendance", "community_attendance") and att_boost > 0.0:
+            for opt, v in eff.option_values.items():
+                if v >= 0.99 and opt in out:
+                    out[opt] *= 1.0 + att_boost
+                    changed = True
+        if not changed:
+            return probs
+        tot = sum(out.values())
+        return {k: v / tot for k, v in out.items()} if tot > 0.0 else probs
 
     def _step_one_day(self, day: int) -> None:
         pop = self.pop
@@ -494,16 +667,62 @@ class SimulationSession:
         )
         area_rates = recent_infections / np.maximum(1, self.area_pops)
 
+        mask_red = np.zeros(pop.n_agents, dtype=np.float32)
+        iso_red = np.zeros(pop.n_agents, dtype=np.float32)
+        vax_red = np.zeros(pop.n_agents, dtype=np.float32)
+        att_boost = np.zeros(pop.n_agents, dtype=np.float32)
+
         if self.rumor_engine and self.compliance_engine:
             rumor_tele = self.rumor_engine.step_day(day, active_corrections, self.rng)
             for tid, stat in rumor_tele.items():
                 if tid in self.daily_rumor_beliefs:
                     self.daily_rumor_beliefs[tid][day] = stat["mean_belief"]
 
+            mask_red, iso_red, vax_red, att_boost = self.rumor_engine.compute_all_distortions()
+            for k_top, top in enumerate(self.rumor_engine.topics):
+                believers = np.where(self.rumor_engine.beliefs[k_top] > 0.05)[0]
+                for b_idx in believers[:500]:
+                    key = (int(b_idx), top.id)
+                    if key not in self._recorded_rumor_heard:
+                        self._recorded_rumor_heard.add(key)
+                        self.memory_store.record_event(
+                            int(pop.agent_id[b_idx]),
+                            day,
+                            "rumor_heard",
+                            {"topic": top.id, "belief": float(self.rumor_engine.beliefs[k_top, b_idx])},
+                        )
+
             pop.compliance = self.compliance_engine.step_day(
                 area_enforcements, area_rates.astype(np.float32), self.rumor_engine.beliefs
             )
             self.daily_mean_compliance[day] = float(np.mean(pop.compliance))
+
+        # Vaccination availability gating (R6-B)
+        vax_cfg = getattr(self.scenario_pack, "vaccination", None)
+        vax_iv = next(
+            (iv for iv in self.scenario_pack.interventions if iv.measure_type == "vaccination" and iv.start_day <= day <= iv.end_day),
+            None,
+        )
+        if vax_cfg is not None:
+            vax_available = day >= vax_cfg.start_day
+            vax_doses_per_day = vax_cfg.doses_per_day
+            vax_cap = vax_cfg.coverage_cap
+            vax_delay = vax_cfg.protection_delay_days
+        elif vax_iv is not None:
+            vax_available = True
+            vax_doses_per_day = int(vax_iv.parameters.get("doses_per_day", 1000))
+            vax_cap = float(vax_iv.parameters.get("coverage_cap", 1.0))
+            vax_delay = int(vax_iv.parameters.get("protection_delay_days", 14))
+        else:
+            vax_available = False
+            vax_doses_per_day = 0
+            vax_cap = 0.0
+            vax_delay = 14
+
+        active_questions = [
+            q for q in self.decision_questions
+            if vax_available or not (q.effect and q.effect.target == "vaccination_uptake")
+        ]
 
         # Per-area mean compliance
         area_comp_sum = np.bincount(pop.area_id, weights=pop.compliance, minlength=n_areas)
@@ -620,7 +839,7 @@ class SimulationSession:
                         t0_dec = time.perf_counter()
                         batch_decisions = self.active_policy.decide_individual_batch(
                             day=day,
-                            questions=self.decision_questions,
+                            questions=active_questions,
                             agent_contexts=agent_contexts,
                             shared_situation=shared_sit,
                             job_id=self.job_id,
@@ -628,19 +847,16 @@ class SimulationSession:
                             rng=self.rng,
                         )
                         self.decision_backend_time_sec += time.perf_counter() - t0_dec
+                        q_by_id = {q.id: q for q in active_questions}
                         for ctx in agent_contexts:
                             idx = ctx["agent_idx"]
                             ag_id = ctx["agent_id"]
+                            is_symp = symp_idx >= 0 and self.states[idx] == symp_idx
                             dec_map = batch_decisions.get(ag_id, {})
                             for q_id, act in dec_map.items():
-                                if q_id == "wear_mask":
-                                    self.agent_masking[idx] = act == "yes"
-                                elif q_id == "isolate_symptomatic":
-                                    self.agent_isolating[idx] = (act == "yes") if (symp_idx >= 0 and self.states[idx] == symp_idx) else False
-                                elif q_id == "workplace_attendance":
-                                    self.agent_work_avoid[idx] = act in ("avoid", "reduced")
-                                elif q_id == "accept_vaccine":
-                                    self.agent_vaccinated[idx] = act == "yes"
+                                q_obj = q_by_id.get(q_id)
+                                if q_obj is not None:
+                                    self._apply_question_effect(q_obj, idx, act, is_symp, vax_available)
                                 self.decision_source_counts["decision_model"] += 1
                                 self.memory_store.record_event(ag_id, day, "decision_taken", {"question": q_id, "action": act})
 
@@ -650,33 +866,62 @@ class SimulationSession:
                         occ_map = {0: "none", 1: "service", 2: "manufacturing"}
                         trust_arr = getattr(pop, "trust_authority", pop.trust)
 
-                        # Deduplicate unique (sit_b, ag_b) pairs across triggered cohort agents
-                        agent_bs = []
+                        # Vectorized grouping by (area_id, is_symp, hh_sick, age_band, occ, has_comorb, trust_band, risk_band)
+                        # so SituationBucket and AgentBucket are only instantiated once per unique cohort.
+                        trig_aids = pop.area_id[trig_cohort]
+                        trig_symp = (self.states[trig_cohort] == symp_idx) if symp_idx >= 0 else np.zeros(len(trig_cohort), dtype=bool)
+                        trig_hh_sick = np.isin(pop.household_id[trig_cohort], list(symptomatic_households)) if symptomatic_households else np.zeros(len(trig_cohort), dtype=bool)
+                        trig_age_b = self.agent_age_bands[trig_cohort]
+                        trig_occ = pop.occupation_class[trig_cohort]
+                        trig_comorb = pop.risk_factor_bits[trig_cohort] > 0
+                        trig_trust_b = np.where(trust_arr[trig_cohort] < 0.33, "low", np.where(trust_arr[trig_cohort] < 0.67, "medium", "high"))
+                        trig_risk_b = np.where(pop.risk_tolerance[trig_cohort] < 0.33, "low", np.where(pop.risk_tolerance[trig_cohort] < 0.67, "medium", "high"))
+
+                        groups: Dict[tuple, List[int]] = {}
+                        for pos, idx in enumerate(trig_cohort):
+                            gkey = (
+                                int(trig_aids[pos]),
+                                bool(trig_symp[pos]),
+                                bool(trig_hh_sick[pos]),
+                                str(trig_age_b[pos]),
+                                int(trig_occ[pos]),
+                                bool(trig_comorb[pos]),
+                                str(trig_trust_b[pos]),
+                                str(trig_risk_b[pos]),
+                            )
+                            grp = groups.get(gkey)
+                            if grp is None:
+                                groups[gkey] = [int(idx)]
+                            else:
+                                grp.append(int(idx))
+
+                        group_objects: List[tuple] = []
                         missing_cohort_qs: Dict[str, Dict[str, Any]] = {}
                         missing_meta: Dict[str, tuple] = {}
+                        has_client = hasattr(self.active_policy, "client")
 
-                        for idx in trig_cohort:
-                            aid_int = int(pop.area_id[idx])
-                            h_grp = "symptomatic" if (symp_idx >= 0 and self.states[idx] == symp_idx) else "susceptible"
+                        for gkey, idx_list in groups.items():
+                            aid_int, is_s, hh_s, age_s, occ_i, com_b, tr_s, rk_s = gkey
                             sit_b = SituationBucket(
-                                health_state_group=h_grp,
+                                health_state_group="symptomatic" if is_s else "susceptible",
                                 local_risk_level=str(area_risk_bands[aid_int]),
                                 active_measures=",".join(sorted(area_active_measures.get(aid_int, []))) or "none",
-                                household_member_sick=bool(pop.household_id[idx] in symptomatic_households),
+                                household_member_sick=hh_s,
                             )
                             ag_b = AgentBucket(
-                                age_band=str(self.agent_age_bands[idx]),
-                                occupation_class=occ_map.get(int(pop.occupation_class[idx]), "service"),
-                                has_comorbidity=bool(pop.risk_factor_bits[idx] > 0),
-                                trust_band=continuous_to_band(float(trust_arr[idx])),
-                                risk_tolerance_band=continuous_to_band(float(pop.risk_tolerance[idx])),
+                                age_band=age_s,
+                                occupation_class=occ_map.get(occ_i, "service"),
+                                has_comorbidity=com_b,
+                                trust_band=tr_s,
+                                risk_tolerance_band=rk_s,
                             )
-                            agent_bs.append((idx, sit_b, ag_b))
+                            s_h = sit_b.to_hash()
+                            b_h = ag_b.to_hash()
+                            idx_arr = np.asarray(idx_list, dtype=np.int32)
+                            group_objects.append((idx_arr, is_s, sit_b, ag_b, s_h, b_h))
 
-                            if hasattr(self.active_policy, "client"):
-                                s_h = sit_b.to_hash()
-                                b_h = ag_b.to_hash()
-                                for q in self.decision_questions:
+                            if has_client:
+                                for q in active_questions:
                                     c_key = f"{q.id}_{s_h}_{b_h}"
                                     if c_key not in missing_cohort_qs and self.active_policy.cache.get(
                                         self.active_policy.model_name, q.id, s_h, b_h,
@@ -696,7 +941,7 @@ class SimulationSession:
                                         missing_meta[c_key] = (q, s_h, b_h, opt_names)
 
                         # Batch-fetch all missing cohort probabilities in a single call
-                        if missing_cohort_qs and hasattr(self.active_policy, "client"):
+                        if missing_cohort_qs and has_client:
                             coh_res = self.active_policy.client.make_decisions(
                                 input_context=shared_sit,
                                 questions=missing_cohort_qs,
@@ -712,52 +957,132 @@ class SimulationSession:
                                         fallback=False,
                                     )
 
-                        for idx, sit_b, ag_b in agent_bs:
-                            for q in self.decision_questions:
-                                probs = self.active_policy.decide(q, sit_b, ag_b, context=shared_sit)
-                                act = sample_action(probs, self.rng)
-                                if q.id == "wear_mask":
-                                    self.agent_masking[idx] = act == "yes"
-                                elif q.id == "isolate_symptomatic":
-                                    self.agent_isolating[idx] = (act == "yes") if (symp_idx >= 0 and self.states[idx] == symp_idx) else False
-                                elif q.id == "workplace_attendance":
-                                    self.agent_work_avoid[idx] = act in ("avoid", "reduced")
-                                elif q.id == "accept_vaccine":
-                                    self.agent_vaccinated[idx] = act == "yes"
-                                self.decision_source_counts["llm_cohort"] += 1
+                        bucket_probs_cache: Dict[tuple, Dict[str, float]] = {}
+                        has_rumor_distort = self.rumor_engine is not None
+                        for idx_arr, is_s, sit_b, ag_b, s_h, b_h in group_objects:
+                            n_grp = len(idx_arr)
+                            for q in active_questions:
+                                ck = (q.id, s_h, b_h)
+                                base_probs = bucket_probs_cache.get(ck)
+                                if base_probs is None:
+                                    base_probs = self.active_policy.decide(q, sit_b, ag_b, context=shared_sit)
+                                    bucket_probs_cache[ck] = base_probs
+                                opts = list(base_probs.keys())
+                                if not has_rumor_distort:
+                                    # Multinomial cohort sampling (R6-D)
+                                    p_vec = np.array([max(0.0, float(base_probs[o])) for o in opts], dtype=np.float64)
+                                    p_sum = p_vec.sum()
+                                    p_vec = p_vec / p_sum if p_sum > 0 else np.full(len(opts), 1.0 / len(opts))
+                                    counts = self.rng.multinomial(n_grp, p_vec)
+                                    chosen_opts = np.repeat(np.arange(len(opts)), counts)
+                                    self.rng.shuffle(chosen_opts)
+                                    for pos_i, opt_i in enumerate(chosen_opts):
+                                        self._apply_question_effect(q, int(idx_arr[pos_i]), opts[int(opt_i)], is_s, vax_available)
+                                else:
+                                    for idx in idx_arr:
+                                        eff_probs = self._distort_probs_by_rumor(
+                                            q, base_probs,
+                                            float(mask_red[idx]), float(iso_red[idx]),
+                                            float(vax_red[idx]), float(att_boost[idx]),
+                                        )
+                                        act = sample_action(eff_probs, self.rng)
+                                        self._apply_question_effect(q, int(idx), act, is_s, vax_available)
+                                self.decision_source_counts["llm_cohort"] += n_grp
                         self.decision_backend_time_sec += time.perf_counter() - t0_coh
 
                 elif self.effective_mode == "student":
                     t0_dec = time.perf_counter()
                     student_records: List[Dict[str, Any]] = []
-                    for idx in trig_indices:
-                        ag_id = int(pop.agent_id[idx])
-                        age = int(pop.age[idx])
-                        stringency = float(area_enforcements[pop.area_id[idx]])
-                        fatigue = float(day) / float(max(1, self.horizon)) * 0.5
-                        p_mask, _ = self.student_teacher.get_macro_prior("wear_mask", age, stringency, fatigue)
-                        p_iso, _ = self.student_teacher.get_macro_prior("isolate_symptomatic", age, stringency, fatigue)
-                        p_work, _ = self.student_teacher.get_macro_prior("workplace_attendance", age, stringency, fatigue)
+                    fatigue_val = float(day) / float(max(1, self.horizon)) * 0.5
 
-                        self.agent_masking[idx] = bool(self.rng.random() < p_mask)
-                        self.agent_isolating[idx] = bool(self.rng.random() < p_iso) if (symp_idx >= 0 and self.states[idx] == symp_idx) else False
-                        self.agent_work_avoid[idx] = bool(self.rng.random() < p_work)
-                        self.decision_source_counts["student"] += 3
+                    # If LocalLogprobPolicy (local student LLM) is active, execute it directly via cohort buckets
+                    if self.policy_backend == "locallogprob" and self.active_policy is not None:
+                        from episwarm.behavior.buckets import AgentBucket, SituationBucket, continuous_to_band
+                        from episwarm.ai.gemini_decision import sample_action
+                        sorted_measures = {aid: sorted(ms) for aid, ms in area_active_measures.items() if ms}
+                        shared_sit = f"Active measures: {sorted_measures}. Risk bands: {list(area_risk_bands)}."
+                        for q in self.decision_questions:
+                            if q.id == "isolate_symptomatic":
+                                q_indices = trig_indices[self.states[trig_indices] == symp_idx] if symp_idx >= 0 else np.empty(0, dtype=np.int32)
+                            elif q.id == "vaccination_uptake" and not vax_available:
+                                continue
+                            else:
+                                q_indices = trig_indices
+                            if len(q_indices) == 0:
+                                continue
+                            occ_map = {0: "none", 1: "service", 2: "manufacturing"}
+                            for idx in q_indices:
+                                ag_id = int(pop.agent_id[idx])
+                                aid = int(pop.area_id[idx])
+                                is_s = bool(symp_idx >= 0 and self.states[idx] == symp_idx)
+                                hh_sick = pop.household_id[idx] in symptomatic_households
+                                sit_b = SituationBucket(
+                                    health_state_group="symptomatic" if is_s else "susceptible",
+                                    local_risk_level=str(area_risk_bands[aid]),
+                                    active_measures=",".join(sorted(area_active_measures.get(aid, []))) or "none",
+                                    household_member_sick=hh_sick,
+                                )
+                                ag_b = AgentBucket(
+                                    age_band=str(self.agent_age_bands[idx]),
+                                    occupation_class=occ_map.get(int(pop.occupation_class[idx]), "service"),
+                                    has_comorbidity=bool(pop.risk_factor_bits[idx] > 0),
+                                    trust_band=continuous_to_band(float(pop.trust[idx])),
+                                    risk_tolerance_band=continuous_to_band(float(pop.risk_tolerance[idx])),
+                                )
+                                probs = self.active_policy.decide(q, sit_b, ag_b, context=shared_sit)
+                                act = sample_action(probs, self.rng)
+                                self._apply_question_effect(q, int(idx), act, is_s, vax_available)
+                                self.decision_source_counts["student"] += 1
+                    else:
+                        # Fallback path: CoMixEmpiricalTeacher macro priors + VectorizedStudentEvaluator
+                        prior_mask = np.zeros(pop.n_agents, dtype=np.float32)
+                        prior_iso = np.zeros(pop.n_agents, dtype=np.float32)
+                        prior_work = np.zeros(pop.n_agents, dtype=np.float32)
+                        for idx in trig_indices:
+                            age = int(pop.age[idx])
+                            stringency = float(area_enforcements[pop.area_id[idx]])
+                            pm, _ = self.student_teacher.get_macro_prior("wear_mask", age, stringency, fatigue_val)
+                            pi, _ = self.student_teacher.get_macro_prior("isolate_symptomatic", age, stringency, fatigue_val)
+                            pw, _ = self.student_teacher.get_macro_prior("workplace_attendance", age, stringency, fatigue_val)
+                            prior_mask[idx] = pm
+                            prior_iso[idx] = pi
+                            prior_work[idx] = pw
 
-                        if self.storage_dir:
-                            student_records.append({
-                                "agent_id": ag_id,
-                                "day": day,
-                                "trigger": "empirical_student",
-                                "decisions": {
-                                    "wear_mask": bool(self.agent_masking[idx]),
-                                    "isolate_symptomatic": bool(self.agent_isolating[idx]),
-                                    "workplace_attendance": bool(self.agent_work_avoid[idx]),
-                                },
-                                "backend": "student_comix_zenodo_4677018",
-                            })
-                    if self.storage_dir and student_records:
-                        log_decisions_batch_to_disk(self.storage_dir, day, student_records)
+                        peer_norm = np.full(pop.n_agents, 0.5, dtype=np.float32)
+                        fatigue_arr = np.full(pop.n_agents, fatigue_val, dtype=np.float32)
+                        rumor_arr = self.rumor_engine.beliefs[0] if (self.rumor_engine is not None and len(self.rumor_engine.beliefs) > 0) else None
+
+                        p_mask_vec = self.student_evaluator.evaluate_vectorized(pop, prior_mask, "wear_mask", peer_norm, fatigue_arr, rumor_arr)
+                        p_iso_vec = self.student_evaluator.evaluate_vectorized(pop, prior_iso, "isolate_symptomatic", peer_norm, fatigue_arr, rumor_arr)
+                        p_work_vec = self.student_evaluator.evaluate_vectorized(pop, prior_work, "workplace_attendance", peer_norm, fatigue_arr, rumor_arr)
+
+                        for idx in trig_indices:
+                            ag_id = int(pop.agent_id[idx])
+                            p_mask = float(p_mask_vec[idx])
+                            p_iso = float(p_iso_vec[idx])
+                            p_work = float(p_work_vec[idx])
+
+                            self.agent_masking[idx] = bool(self.rng.random() < p_mask)
+                            self.agent_isolating[idx] = bool(self.rng.random() < p_iso) if (symp_idx >= 0 and self.states[idx] == symp_idx) else False
+                            will_attend_work = bool(self.rng.random() < p_work)
+                            self.agent_work_avoid[idx] = not will_attend_work
+                            self.agent_work_scale[idx] = 1.0 if will_attend_work else 0.0
+                            self.decision_source_counts["student"] += 3
+
+                            if self.storage_dir:
+                                student_records.append({
+                                    "agent_id": ag_id,
+                                    "day": day,
+                                    "trigger": "vectorized_student_fallback",
+                                    "decisions": {
+                                        "wear_mask": bool(self.agent_masking[idx]),
+                                        "isolate_symptomatic": bool(self.agent_isolating[idx]),
+                                        "workplace_attendance": will_attend_work,
+                                    },
+                                    "backend": "student_comix_vectorized (fallback)",
+                                })
+                        if self.storage_dir and student_records:
+                            log_decisions_batch_to_disk(self.storage_dir, day, student_records)
                     self.decision_backend_time_sec += time.perf_counter() - t0_dec
 
                 elif self.effective_mode == "rule":
@@ -766,10 +1091,28 @@ class SimulationSession:
                     trusts = pop.trust[trig_indices]
                     risks = pop.risk_tolerance[trig_indices]
                     symps = (self.states[trig_indices] == symp_idx) if symp_idx >= 0 else np.zeros(len(trig_indices), dtype=bool)
+                    m_red_t = mask_red[trig_indices]
+                    i_red_t = iso_red[trig_indices]
+                    a_boost_t = att_boost[trig_indices]
+                    v_red_t = vax_red[trig_indices]
 
-                    self.agent_masking[trig_indices] = (trusts * enforces > 0.35) | (risks < 0.35)
-                    self.agent_isolating[trig_indices] = symps & ((trusts > 0.35) | (risks < 0.65))
-                    self.agent_work_avoid[trig_indices] = ((enforces > 0.5) & (trusts > 0.4)) | symps
+                    self.agent_masking[trig_indices] = (
+                        (trusts * enforces * (1.0 - m_red_t) > exec_cfg.rule_mask_trust_enforcement_threshold)
+                        | (risks * (1.0 + m_red_t) < exec_cfg.rule_mask_risk_tolerance_threshold)
+                    )
+                    self.agent_isolating[trig_indices] = symps & (
+                        (trusts * (1.0 - i_red_t) > exec_cfg.rule_isolation_trust_threshold)
+                        | (risks * (1.0 + i_red_t) < exec_cfg.rule_isolation_risk_tolerance_threshold)
+                    )
+                    work_avoid_mask = (
+                        (enforces > exec_cfg.rule_work_avoid_enforcement_threshold)
+                        & (trusts * (1.0 - a_boost_t) > exec_cfg.rule_work_avoid_trust_threshold)
+                    ) | symps
+                    self.agent_work_avoid[trig_indices] = work_avoid_mask
+                    self.agent_work_scale[trig_indices] = np.where(work_avoid_mask, 0.5, 1.0)
+                    self.agent_community_scale[trig_indices] = np.where(work_avoid_mask, 0.5, 1.0)
+                    if vax_available:
+                        self.agent_vax_willing[trig_indices] = (trusts * (1.0 - v_red_t) > 0.40)
                     self.decision_source_counts["rule"] += len(trig_indices) * 3
 
                     if self.storage_dir:
@@ -795,6 +1138,21 @@ class SimulationSession:
                 self.prev_area_measures_desc[aid] = ",".join(sorted(area_active_measures[aid]))
             self.prev_area_risk_bands = np.copy(area_risk_bands)
 
+        # B2. Vaccination dose administration & delayed protection (R6-B)
+        if vax_available and vax_doses_per_day > 0:
+            max_total_vax = int(round(vax_cap * pop.n_agents))
+            already_dosed = int(np.sum(self.agent_vax_dose_day >= 0))
+            remaining_cap = max(0, max_total_vax - already_dosed)
+            doses_today = min(vax_doses_per_day, remaining_cap)
+            if doses_today > 0:
+                eligible_idx = np.where(self.agent_vax_willing & (self.agent_vax_dose_day < 0))[0]
+                if len(eligible_idx) > 0:
+                    chosen = eligible_idx if len(eligible_idx) <= doses_today else self.rng.choice(eligible_idx, size=doses_today, replace=False)
+                    self.agent_vax_dose_day[chosen] = day
+            self.agent_vaccinated = (self.agent_vax_dose_day >= 0) & ((day - self.agent_vax_dose_day) >= vax_delay)
+        else:
+            self.agent_vaccinated[:] = False
+
         # C. Healthcare allocation & unserved outcomes
         care_mask = state_graph.needs_care[self.states]
         agent_adverse_probs: Optional[np.ndarray] = None
@@ -808,7 +1166,7 @@ class SimulationSession:
                 service_levels = np.ones(n_care, dtype=np.float32)
                 adverse_probs = p_served_ref
             else:
-                service_levels, adverse_probs, _ = self.resource_system.route_and_allocate(
+                service_levels, adverse_probs, unmet_by_cat = self.resource_system.route_and_allocate(
                     patient_areas=pop.area_id[care_indices],
                     resource_needs=patient_needs,
                     self_care=pop.self_care[care_indices],
@@ -818,6 +1176,10 @@ class SimulationSession:
                     severity_levels=state_graph.severity_level[self.states[care_indices]],
                     p_served_adverse=p_served_ref,
                 )
+                for cat, cnt in (unmet_by_cat or {}).items():
+                    if cat not in self.daily_unmet_demand:
+                        self.daily_unmet_demand[cat] = np.zeros(self.horizon, dtype=np.int32)
+                    self.daily_unmet_demand[cat][day] = int(cnt)
 
             unserved_now = service_levels == 0.0
             self.unserved_days[care_indices[unserved_now]] += 1
@@ -849,14 +1211,27 @@ class SimulationSession:
                 self.dwell_remaining[group_mask] = new_dwell
 
                 if state_graph.idx_symp >= 0:
-                    self.daily_incident_symptomatic[day] += int(np.sum(next_st == state_graph.idx_symp))
+                    newly_symp = group_mask[next_st == state_graph.idx_symp]
+                    if len(newly_symp) > 0:
+                        self.symptom_onset_day[newly_symp] = day
+                    self.daily_incident_symptomatic[day] += int(len(newly_symp))
                 self.daily_incident_hospitalized[day] += int(np.sum(state_graph.needs_bed[next_st] == 1))
                 self.daily_incident_icu[day] += int(np.sum(state_graph.needs_bed[next_st] == 3))
                 if state_graph.idx_D >= 0:
                     self.daily_incident_deaths[day] += int(np.sum(next_st == state_graph.idx_D))
 
         # E. Evaluate new infections (S -> E)
-        effective_isolating = self.agent_isolating.copy()
+        effective_isolating = self.agent_isolating & self.ever_isolates
+        if exec_cfg.symptom_onset_to_isolation_delay_days > 0.0:
+            delay_mask = (self.symptom_onset_day >= 0) & ((day - self.symptom_onset_day) < exec_cfg.symptom_onset_to_isolation_delay_days)
+            effective_isolating &= ~delay_mask
+        if exec_cfg.household_isolation_leakage > 0.0 and np.any(effective_isolating):
+            effective_isolating &= (self.rng.random(pop.n_agents) >= exec_cfg.household_isolation_leakage)
+        if getattr(self.scenario_pack.seeding, "seeds_exempt_from_behavior", False) and np.any(self.seed_agent_mask):
+            self.agent_masking[self.seed_agent_mask] = False
+            effective_isolating[self.seed_agent_mask] = False
+            self.agent_work_scale[self.seed_agent_mask] = 1.0
+            self.agent_community_scale[self.seed_agent_mask] = 1.0
         cal_mults = self.calendar_schedule.get_layer_multipliers(day) if self.calendar_schedule is not None else None
         newly_infected = evaluate_daily_infections(
             pop,
@@ -873,6 +1248,8 @@ class SimulationSession:
             agent_masking=self.agent_masking if self.effective_enable_behavior else None,
             agent_vaccinated=self.agent_vaccinated if self.effective_enable_behavior else None,
             agent_isolating=effective_isolating if self.effective_enable_behavior else None,
+            agent_work_scale=self.agent_work_scale if self.effective_enable_behavior else None,
+            agent_community_scale=self.agent_community_scale if self.effective_enable_behavior else None,
             mask_inward_efficacy=self.disease_pack.transmission.mask_inward_efficacy,
             mask_outward_efficacy=self.disease_pack.transmission.mask_outward_efficacy,
             vaccine_efficacy_acquisition=self.disease_pack.transmission.vaccine_efficacy_acquisition,
@@ -1023,6 +1400,15 @@ class SimulationSession:
             "degraded_count": self.decision_source_counts.get("degraded", 0),
             "cache_hits": self.decision_source_counts.get("cache_hit", 0),
             "allow_degrade": self.allow_degrade,
+            "disease_id": self.disease_pack.name,
+            "scenario_id": self.scenario_pack.name,
+            "behavior_id": self.behavior_pack.name if self.behavior_pack is not None else "none",
+            "horizon_days": self.horizon,
+            "layer_weights": dict(self.layer_weights),
+            "interventions": [iv.model_dump() for iv in self.scenario_pack.interventions],
+            "enable_rumor": self.enable_rumor,
+            "unlimited_resources": self.unlimited_resources,
+            "config_provenance": dict(self.config_provenance),
             "provenance_flags": ["synthetic" if "synthetic" in self.disease_pack.provenance.status else "assumed"],
         }
 
@@ -1045,6 +1431,7 @@ class SimulationSession:
             total_deaths=total_deaths,
             attack_rate=attack_rate,
             overflow_deaths=total_overflow_deaths,
+            daily_unmet_demand={k: v[:sim_horizon] for k, v in self.daily_unmet_demand.items()},
             daily_mean_compliance=self.daily_mean_compliance[:sim_horizon],
             daily_rumor_beliefs={k: v[:sim_horizon] for k, v in self.daily_rumor_beliefs.items()},
             daily_incident_symptomatic=self.daily_incident_symptomatic[:sim_horizon],

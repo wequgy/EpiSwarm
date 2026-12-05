@@ -51,6 +51,12 @@ questions:
       - reduced
       - avoid
     plain_instructions: "Decide whether to attend workplace as usual, work remotely, or avoid attendance."
+    effect:
+      target: work_attendance
+      option_values:
+        usual: 1.0
+        reduced: 0.5
+        avoid: 0.0
 
   - id: market_visits
     type: choice
@@ -59,4 +65,10 @@ questions:
       - essential_only
       - avoid
     plain_instructions: "Decide whether to limit grocery trips to essentials only."
+    effect:
+      target: community_attendance
+      option_values:
+        usual: 1.0
+        essential_only: 0.5
+        avoid: 0.0
 

@@ -47,6 +47,10 @@ class LiveDayFrame(BaseModel):
     decisions_per_sec: float = 0.0
     backend_status: str = "rule"
     decision_sources: Dict[str, Any] = Field(default_factory=dict)
+    region_loaded: str = ""
+    region_requested: str = ""
+    pack_status: str = "synthetic"
+    synthetic: bool = True
 
 
 class LiveRun:
@@ -66,11 +70,27 @@ class LiveRun:
         max_llm_calls_per_day: Optional[int] = None,
         storage_dir: Optional[Path] = None,
         region_dir: str = "regions/example_synthetic",
+        region_requested: Optional[str] = None,
+        region_loaded: Optional[str] = None,
+        pack_status: Optional[str] = None,
+        synthetic: Optional[bool] = None,
         checkpoint_interval_days: int = 5,
+        config_provenance: Optional[Dict[str, Any]] = None,
     ):
         self.job_id = job_id
+        self.config_provenance = config_provenance or {}
         self.pop = pop
         self.region_dir = Path(region_dir)
+        self.region_loaded = region_loaded or self.region_dir.name
+        self.region_requested = region_requested or self.region_loaded
+        if pack_status is None or synthetic is None:
+            from episwarm.packs.completeness import get_region_status
+            ps, is_syn = get_region_status(self.region_dir)
+            self.pack_status = pack_status or ps
+            self.synthetic = is_syn if synthetic is None else synthetic
+        else:
+            self.pack_status = pack_status
+            self.synthetic = synthetic
         self.disease_pack = disease_pack
         self.scenario_pack = scenario_pack.model_copy(deep=True)
         self.behavior_pack = behavior_pack
@@ -158,13 +178,8 @@ class LiveRun:
             self.session = self._create_session(checkpoint=self.checkpoint)
 
     def _create_session(self, checkpoint: Optional[SimulationCheckpoint] = None) -> SimulationSession:
-        resources_df = None
-        res_path = self.region_dir / "resources.csv"
-        if res_path.exists():
-            try:
-                resources_df = pd.read_csv(res_path)
-            except Exception:
-                pass
+        from episwarm.engine.resources import RegionalResourceSystem
+        resources_df = RegionalResourceSystem.compile_capacity_to_resources_df(self.region_dir)
         areas_df = None
         areas_path = self.region_dir / "areas.csv"
         if areas_path.exists():
@@ -180,6 +195,7 @@ class LiveRun:
             except Exception:
                 pass
 
+        has_capacity = self._load_region_capacity() is not None
         return SimulationSession(
             pop=self.pop,
             disease_pack=self.disease_pack,
@@ -191,12 +207,14 @@ class LiveRun:
             enable_rumor=self.enable_rumor,
             behavior_mode=self.behavior_mode,
             allow_degrade=self.allow_degrade,
+            compute_attributable_overflow=has_capacity,
             checkpoint=checkpoint,
             storage_dir=self.storage_dir,
             job_id=self.job_id,
             deep_agent_count=self.deep_agent_count,
             max_llm_calls_per_day=self.max_llm_calls_per_day,
             sampled_agent_ids=self.sampled_agent_ids,
+            config_provenance=self.config_provenance,
         )
 
     def _load_region_capacity(self) -> Optional[Dict[str, int]]:
@@ -373,16 +391,20 @@ class LiveRun:
             branch_run.session = branch_run._create_session(checkpoint=cp)
         return branch_run
 
-    def _estimate_effective_r(self) -> Optional[float]:
+    def _estimate_effective_r(self, min_cases: int = 10) -> tuple[Optional[float], str]:
         """Estimate effective R from new infections over the disease pack generation interval."""
         g = self._gen_interval_days
         if len(self._daily_new_infections_history) <= g:
-            return None
+            return None, "insufficient_data"
         recent = sum(self._daily_new_infections_history[-g:])
-        lagged = sum(self._daily_new_infections_history[-(2 * g) : -g]) if len(self._daily_new_infections_history) >= 2 * g else sum(self._daily_new_infections_history[:-g])
-        if lagged <= 0:
-            return None
-        return round(float(recent / lagged), 2)
+        lagged = (
+            sum(self._daily_new_infections_history[-(2 * g) : -g])
+            if len(self._daily_new_infections_history) >= 2 * g
+            else sum(self._daily_new_infections_history[:-g])
+        )
+        if lagged < min_cases or recent < min_cases:
+            return None, "insufficient_data"
+        return round(float(recent / lagged), 2), "estimated"
 
     def _build_frame(
         self,
@@ -537,6 +559,8 @@ class LiveRun:
             "completed" if self.is_completed else ("paused" if self.is_paused else "running")
         )
 
+        r_eff, r_eff_status = self._estimate_effective_r()
+
         return LiveDayFrame(
             job_id=self.job_id,
             day=day,
@@ -545,8 +569,8 @@ class LiveRun:
             global_counts=global_c,
             area_metrics=area_metrics,
             hospital_status=hosp_status,
-            effective_r=self._estimate_effective_r(),
-            effective_r_status="estimated",
+            effective_r=r_eff,
+            effective_r_status=r_eff_status,
             cumulative_deaths=total_d,
             active_measures=[
                 iv.measure_type for iv in self.scenario_pack.interventions if iv.start_day <= day <= iv.end_day
@@ -559,6 +583,10 @@ class LiveRun:
             decisions_per_sec=round(decisions_per_sec, 1),
             backend_status=backend_status,
             decision_sources=decision_sources,
+            region_loaded=self.region_loaded,
+            region_requested=self.region_requested,
+            pack_status=self.pack_status,
+            synthetic=self.synthetic,
         )
 
     def _save_checkpoint(self) -> None:

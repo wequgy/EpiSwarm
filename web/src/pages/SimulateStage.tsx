@@ -28,8 +28,55 @@ import {
 import { api, ApiError } from '../api/client';
 import { LiveDayFrame, PreflightResult, RunCreateRequest } from '../api/types';
 import { AgentDossierModal } from '../components/AgentDossierModal';
+import { SampledAgentsCanvas } from '../components/SampledAgentsCanvas';
+import { DarkSelect } from '../components/DarkSelect';
+import { DarkMetricPanel, FeaturedMetric } from '../components/DarkMetricPanel';
 import { TrustBadge } from '../components/TrustBadge';
 import { useLiveRun } from '../hooks/useLiveRun';
+import { BASE_LEGEND, BASE_TOOLTIP, BASE_X_AXIS, BASE_Y_AXIS, CHART_PALETTE } from '../lib/chartTheme';
+
+function sumHospitalStatus(hospitalStatus?: Record<string, any> | null): {
+  acute_beds_occupied: number;
+  icu_beds_occupied: number;
+  acute_capacity: number | null;
+  icu_capacity: number | null;
+  unserved_today: number;
+  is_breached: boolean;
+} | null {
+  if (!hospitalStatus || typeof hospitalStatus !== 'object') return null;
+  const entries = Object.values(hospitalStatus).filter((v) => v && typeof v === 'object');
+  if (entries.length === 0) return null;
+  let acuteOcc = 0;
+  let icuOcc = 0;
+  let acuteCap = 0;
+  let hasAcuteCap = false;
+  let icuCap = 0;
+  let hasIcuCap = false;
+  let unserved = 0;
+  let breached = false;
+  for (const h of entries) {
+    acuteOcc += Number(h.acute_beds_occupied || 0);
+    icuOcc += Number(h.icu_beds_occupied || 0);
+    if (typeof h.acute_capacity === 'number') {
+      acuteCap += h.acute_capacity;
+      hasAcuteCap = true;
+    }
+    if (typeof h.icu_capacity === 'number') {
+      icuCap += h.icu_capacity;
+      hasIcuCap = true;
+    }
+    unserved += Number(h.unserved_today || 0);
+    if (h.is_breached) breached = true;
+  }
+  return {
+    acute_beds_occupied: acuteOcc,
+    icu_beds_occupied: icuOcc,
+    acute_capacity: hasAcuteCap ? acuteCap : null,
+    icu_capacity: hasIcuCap ? icuCap : null,
+    unserved_today: unserved,
+    is_breached: breached,
+  };
+}
 
 export const SimulateStage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,7 +86,7 @@ export const SimulateStage: React.FC = () => {
   const urlJobId = searchParams.get('jobId') || '';
 
   // Server-driven live run hook (WebSocket + reconnect + polling fallback)
-  const { state: runnerState, frames: liveFrames, currentDay: liveDay, error: hookError, connection, etaSec, refreshState } =
+  const { state: runnerState, frames: liveFrames, currentDay: liveDay, error: hookError, connection, delayedPolling, etaSec, refreshState } =
     useLiveRun(urlJobId || null);
 
   const isActiveLive =
@@ -66,6 +113,22 @@ export const SimulateStage: React.FC = () => {
   const { data: diseases } = useQuery({ queryKey: ['diseases'], queryFn: api.getDiseases, staleTime: 60_000 });
   const { data: scenarios } = useQuery({ queryKey: ['scenarios'], queryFn: api.getScenarios, staleTime: 60_000 });
   const { data: valCard } = useQuery({ queryKey: ['validationCard'], queryFn: api.getValidationCard, staleTime: 60_000 });
+
+  const activeRegionId = activeJob?.request?.region_id || (runnerState as any)?.region_id || '';
+  const { data: activeRegionDetail } = useQuery({
+    queryKey: ['regionDetail', activeRegionId],
+    queryFn: () => api.getRegion(activeRegionId),
+    enabled: Boolean(activeRegionId),
+    staleTime: 300_000,
+  });
+  const areaNameMap = useMemo(() => {
+    const m = new Map<string, string>();
+    const areas = (activeRegionDetail as any)?.areas || [];
+    for (const a of areas) {
+      if (a?.id && a?.name) m.set(String(a.id), String(a.name));
+    }
+    return m;
+  }, [activeRegionDetail]);
 
   const validJobs = useMemo(() => {
     const all = (runsList?.jobs || []).filter((j) => !j.is_mock);
@@ -142,8 +205,10 @@ export const SimulateStage: React.FC = () => {
   const [formBehaviorMode, setFormBehaviorMode] = useState<'rule' | 'student' | 'decision_model' | 'full_agent' | 'none'>('decision_model');
   const [formDeepAgents, setFormDeepAgents] = useState(500);
   const [preflight, setPreflight] = useState<PreflightResult | null>(null);
+  const [preflightFallbackWarning, setPreflightFallbackWarning] = useState<boolean>(false);
   const [preflightLoading, setPreflightLoading] = useState<boolean>(false);
   const [isLaunching, setIsLaunching] = useState<boolean>(false);
+  const [eventSeverityFilter, setEventSeverityFilter] = useState<'all' | 'critical' | 'warning' | 'info'>('all');
 
   // Sync defaults from /api/v2/limits
   useEffect(() => {
@@ -197,16 +262,18 @@ export const SimulateStage: React.FC = () => {
     if (!launchModalOpen) return;
     let cancelled = false;
     (async () => {
+      setPreflightFallbackWarning(false);
       const res = await runPreflightCheck('decision_model', false);
       if (cancelled) return;
       if (res && !res.ok) {
         setFormBehaviorMode('rule');
+        setPreflightFallbackWarning(true);
         setPreflight({
           ok: true,
           mode: 'rule',
           latency_ms: 0,
           model: 'rule',
-          message: `Defaulted to Rule-based (no LLM). (${res.message})`,
+          message: `LLM preflight failed (${res.message}). Rule-based mode pre-selected — choose Rule-based intentionally or retry LLM.`,
           remediation: res.remediation,
           checked_at: res.checked_at,
           key_present: res.key_present,
@@ -221,6 +288,7 @@ export const SimulateStage: React.FC = () => {
   }, [launchModalOpen]);
 
   const handleBehaviorModeChange = (nextMode: 'rule' | 'student' | 'decision_model' | 'full_agent' | 'none') => {
+    setPreflightFallbackWarning(false);
     setFormBehaviorMode(nextMode);
     runPreflightCheck(nextMode, false);
   };
@@ -342,12 +410,20 @@ export const SimulateStage: React.FC = () => {
     for (const f of liveFrames) {
       if (f.day <= displayDay && f.narrative_events) {
         for (const ne of f.narrative_events) {
-          events.push({ day: f.day, severity: ne.severity, message: ne.message });
+          const sev = (ne.severity || 'info').toLowerCase();
+          if (
+            eventSeverityFilter === 'all' ||
+            (eventSeverityFilter === 'critical' && (sev === 'critical' || sev === 'high' || sev === 'error')) ||
+            (eventSeverityFilter === 'warning' && sev === 'warning') ||
+            (eventSeverityFilter === 'info' && sev === 'info')
+          ) {
+            events.push({ day: f.day, severity: ne.severity, message: ne.message });
+          }
         }
       }
     }
-    return events;
-  }, [liveFrames, displayDay]);
+    return events.reverse().slice(0, 50);
+  }, [liveFrames, displayDay, eventSeverityFilter]);
 
   const maxComputedDay = liveFrames.length > 0 ? liveFrames[liveFrames.length - 1].day : 0;
 
@@ -370,8 +446,9 @@ export const SimulateStage: React.FC = () => {
         deathS.push(null);
       } else {
         infS.push((f.global_counts['I_symp'] || 0) + (f.global_counts['I_asymp'] || 0) + (f.global_counts['I'] || 0));
-        acuteS.push(f.hospital_status?.regional_hospitals?.acute_beds_occupied ?? null);
-        icuS.push(f.hospital_status?.regional_hospitals?.icu_beds_occupied ?? null);
+        const hSum = sumHospitalStatus(f.hospital_status);
+        acuteS.push(hSum ? hSum.acute_beds_occupied : null);
+        icuS.push(hSum ? hSum.icu_beds_occupied : null);
         deathS.push(f.cumulative_deaths ?? f.global_counts['D'] ?? 0);
       }
     }
@@ -388,7 +465,7 @@ export const SimulateStage: React.FC = () => {
     ? (currentFrame.global_counts['I_symp'] || 0) + (currentFrame.global_counts['I_asymp'] || 0) + (currentFrame.global_counts['I'] || 0)
     : 0;
   const curREff = currentFrame?.effective_r ?? null;
-  const hospReg = currentFrame?.hospital_status?.regional_hospitals ?? null;
+  const hospReg = sumHospitalStatus(currentFrame?.hospital_status);
   const hasCapacity = hospReg !== null;
   const curAcuteBeds = hospReg?.acute_beds_occupied ?? 0;
   const acuteCap = hospReg?.acute_capacity ?? null;
@@ -409,28 +486,35 @@ export const SimulateStage: React.FC = () => {
   const dsDeg = ds.degraded || 0;
   const dsTotal = Math.max(1, dsInd + dsCoh + dsCache + dsRule + dsDeg);
 
-  let backendChip = { label: 'Rule, explicit', cls: 'bg-slate-700 text-slate-200 border-slate-600' };
+  const effBm = runnerState?.behavior_mode_effective || runnerState?.backend || activeJob?.request?.behavior_mode || 'none';
+  let backendChip =
+    effBm === 'none'
+      ? { label: 'Pure Epidemic (none)', cls: 'bg-slate-700 text-slate-200 border-slate-600' }
+      : { label: 'Rule, explicit', cls: 'bg-slate-700 text-slate-200 border-slate-600' };
   if (dsDeg > 0) {
-    backendChip = { label: `Degraded (${dsDeg.toLocaleString()})`, cls: 'bg-amber-500/20 text-amber-300 border-amber-500/50' };
+    backendChip = { label: `Degraded (${dsDeg.toLocaleString()})`, cls: 'bg-[#EFEFF6]0/20 text-amber-300 border-amber-500/50' };
   } else if (dsCache > 0 && dsInd + dsCoh > 0) {
-    backendChip = { label: `LLM + Cache (${ds.model || 'Gemini'})`, cls: 'bg-blue-500/20 text-blue-300 border-blue-500/50' };
-  } else if (dsInd + dsCoh > 0 || (runnerState?.backend && !['rule', 'none'].includes(runnerState.backend))) {
-    backendChip = { label: `LLM Live (${ds.model || runnerState?.backend})`, cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' };
+    backendChip = { label: `LLM + Cache (${ds.model || 'Gemini'})`, cls: 'bg-[#EFEFF6]0/20 text-blue-300 border-blue-500/50' };
+  } else if (dsInd + dsCoh > 0 || (effBm && !['rule', 'none'].includes(effBm))) {
+    backendChip = { label: `LLM Live (${ds.model || effBm})`, cls: 'bg-[#EFEFF6]0/20 text-emerald-300 border-emerald-500/50' };
   }
 
   // State pill (D4)
   const getStatePill = () => {
+    if (delayedPolling) {
+      return { label: 'Live feed delayed, using polling', cls: 'bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30' };
+    }
     if (connection === 'reconnecting' || connection === 'polling') {
-      return { label: connection === 'polling' ? 'Polling' : 'Reconnecting', cls: 'bg-amber-500 text-slate-950' };
+      return { label: connection === 'polling' ? 'Polling' : 'Reconnecting', cls: 'bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30' };
     }
     const st = runnerState?.state || (activeJob?.status.toLowerCase() ?? 'idle');
-    if (st === 'preparing' || st === 'preflighting') return { label: 'Preparing', cls: 'bg-blue-500 text-white' };
-    if (st === 'running') return { label: 'Running', cls: 'bg-emerald-500 text-slate-950' };
-    if (st === 'paused') return { label: 'Paused', cls: 'bg-amber-400 text-slate-950' };
-    if (st === 'completed') return { label: 'Completed', cls: 'bg-indigo-500 text-white' };
-    if (st === 'backend_error' || st === 'failed') return { label: 'Error', cls: 'bg-rose-600 text-white' };
-    if (st === 'stopped') return { label: 'Stopped', cls: 'bg-slate-500 text-white' };
-    return { label: 'Idle', cls: 'bg-slate-600 text-slate-200' };
+    if (st === 'preparing' || st === 'preflighting') return { label: 'Preparing', cls: 'bg-[#8A8BFE]/15 text-[#0F0F0F] border border-[#8A8BFE]/30' };
+    if (st === 'running') return { label: 'Running', cls: 'bg-[#BEF54D] text-[#0F0F0F] border border-[#A6E22E]' };
+    if (st === 'paused') return { label: 'Paused', cls: 'bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30' };
+    if (st === 'completed') return { label: 'Completed', cls: 'bg-[#34D399]/15 text-[#25866C] border border-[#34D399]/30' };
+    if (st === 'backend_error' || st === 'failed') return { label: 'Error', cls: 'bg-[#F28B95]/15 text-[#B83B47] border border-[#F28B95]/30' };
+    if (st === 'stopped') return { label: 'Stopped', cls: 'bg-[#EFEFF6] text-[#5C596B] border border-[#D0CDDB]' };
+    return { label: 'Idle', cls: 'bg-[#EFEFF6] text-[#5C596B] border border-[#E2DFEC]' };
   };
   const statePill = getStatePill();
 
@@ -439,30 +523,47 @@ export const SimulateStage: React.FC = () => {
       name: 'Active Infectious',
       type: 'line',
       smooth: true,
+      showSymbol: false,
       data: activeInfectiousSeries,
-      itemStyle: { color: '#f59e0b' },
+      itemStyle: { color: CHART_PALETTE.periwinkle },
       lineStyle: { width: 3 },
+      areaStyle: {
+        color: {
+          type: 'linear',
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: 'rgba(138, 139, 254, 0.22)' },
+            { offset: 1, color: 'rgba(138, 139, 254, 0.01)' },
+          ],
+        },
+      },
     },
     {
       name: 'Cumulative Deaths',
       type: 'line',
+      yAxisIndex: 1,
       smooth: true,
+      showSymbol: false,
       data: cumulativeDeathSeries,
-      itemStyle: { color: '#e11d48' },
-      lineStyle: { width: 1.5, type: 'dashed' },
+      itemStyle: { color: CHART_PALETTE.danger },
+      lineStyle: { width: 2, type: 'dashed' },
     },
   ];
   if (hasCapacity) {
     chartSeries.push(
-      { name: 'Acute Bed Demand', type: 'line', smooth: true, data: acuteBedSeries, itemStyle: { color: '#2563eb' }, lineStyle: { width: 2 } },
-      { name: 'ICU Demand', type: 'line', smooth: true, data: icuBedSeries, itemStyle: { color: '#7c3aed' }, lineStyle: { width: 2 } }
+      { name: 'Acute Bed Demand', type: 'line', yAxisIndex: 0, smooth: true, showSymbol: false, data: acuteBedSeries, itemStyle: { color: CHART_PALETTE.lime }, lineStyle: { width: 2 } },
+      { name: 'ICU Demand', type: 'line', yAxisIndex: 0, smooth: true, showSymbol: false, data: icuBedSeries, itemStyle: { color: CHART_PALETTE.warning }, lineStyle: { width: 2 } }
     );
     if (icuCap !== null) {
       chartSeries.push({
         name: 'ICU Capacity',
         type: 'line',
+        yAxisIndex: 0,
         data: Array(maxHorizon).fill(icuCap),
-        itemStyle: { color: '#ef4444' },
+        itemStyle: { color: CHART_PALETTE.danger },
         lineStyle: { type: 'dashed', width: 1.5 },
         symbol: 'none',
       });
@@ -470,11 +571,14 @@ export const SimulateStage: React.FC = () => {
   }
 
   const chartOption = {
-    tooltip: { trigger: 'axis', backgroundColor: '#0f172a', borderColor: '#334155', textStyle: { color: '#f8fafc', fontSize: 12 } },
-    legend: { top: 0, textStyle: { color: '#475569', fontSize: 11 } },
-    grid: { left: 48, right: 20, top: 36, bottom: 26 },
-    xAxis: { type: 'category', data: daysArray, axisLabel: { color: '#64748b', fontSize: 10 } },
-    yAxis: { type: 'value', axisLabel: { color: '#64748b', fontSize: 10 }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+    tooltip: BASE_TOOLTIP,
+    legend: { ...BASE_LEGEND, left: 0, right: 'auto', top: 0 },
+    grid: { left: 52, right: 56, top: 48, bottom: 26 },
+    xAxis: { ...BASE_X_AXIS, type: 'category', data: daysArray },
+    yAxis: [
+      { ...BASE_Y_AXIS, type: 'value', name: 'Cases / Beds' },
+      { ...BASE_Y_AXIS, type: 'value', name: 'Deaths', nameTextStyle: { color: CHART_PALETTE.danger, fontSize: 10 }, axisLabel: { color: CHART_PALETTE.danger, fontSize: 10 }, splitLine: { show: false } },
+    ],
     series: chartSeries,
   };
 
@@ -487,69 +591,67 @@ export const SimulateStage: React.FC = () => {
   const preflightPasses = formBehaviorMode === 'rule' || formBehaviorMode === 'none' || Boolean(preflight?.ok);
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50 text-slate-900 relative min-h-screen select-none">
+    <div className="flex-1 flex flex-col bg-transparent text-[#0F0F0F] relative min-h-screen select-none">
       {/* Toast Banner */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium flex items-center gap-3 max-w-md ${
-            toast.kind === 'error'
-              ? 'bg-rose-950 text-rose-100 border-rose-700'
-              : toast.kind === 'success'
-              ? 'bg-emerald-950 text-emerald-100 border-emerald-700'
-              : 'bg-slate-900 text-slate-100 border-slate-700'
-          }`}
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl shadow-lg border text-xs font-medium flex items-center gap-3 max-w-md ${toast.kind === 'error'
+            ? 'bg-[#F28B95]/15 text-[#B83B47] border-[#F28B95]/30'
+            : toast.kind === 'success'
+              ? 'bg-[#34D399]/15 text-[#25866C] border-[#34D399]/30'
+              : 'bg-white/95 text-[#0F0F0F] border-[#E2DFEC]'
+            }`}
         >
           <span>{toast.message}</span>
-          <button onClick={() => setToast(null)} className="text-slate-400 hover:text-white">
+          <button onClick={() => setToast(null)} className="text-[#5C596B] hover:text-[#0F0F0F]">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Server-Driven Status Header */}
-      <div className="bg-slate-900 text-white px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-md border-b border-slate-800">
+      {/* Server-Driven Status Header (Light Lavender-Grey Cockpit Strip) */}
+      <div className="bg-[#EFEFF6] text-[#0F0F0F] px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs border-b border-[#E2DFEC]">
         <div className="flex items-center gap-3">
-          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${statePill.cls}`}>
+          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider ${statePill.cls}`}>
             {statePill.label}
           </span>
-          <span className="font-mono text-slate-300">
-            Job: <span className="text-blue-400 font-bold">{activeJobId || 'None'}</span>
+          <span className="font-mono text-[#5C596B]">
+            Job <span className="text-[#0F0F0F] font-semibold">{activeJobId || 'None'}</span>
           </span>
-          <span className="text-slate-600">&bull;</span>
-          <span className="font-mono text-slate-200 font-semibold">
+          <span className="text-[#1F1E26]">/</span>
+          <span className="font-mono text-[#0F0F0F] font-semibold tabular-nums">
             Day {displayDay} / {maxHorizon}
           </span>
           {currentFrame?.date_iso && (
-            <span className="font-mono text-slate-400">({currentFrame.date_iso})</span>
+            <span className="font-mono text-[#5C596B]">({currentFrame.date_iso})</span>
           )}
           {etaSec !== null && isRunningState && (
-            <span className="font-mono text-slate-400">ETA {etaSec.toFixed(1)}s</span>
+            <span className="font-mono text-[#5C596B] tabular-nums">ETA {etaSec.toFixed(1)}s</span>
           )}
         </div>
 
         <div className="flex items-center gap-4 font-mono text-[11px]">
-          <div className="flex items-center gap-1.5 text-slate-300">
-            <Clock className="w-3.5 h-3.5 text-blue-400" />
-            <span>{currentFrame?.wall_time_sec ? `${(currentFrame.wall_time_sec * 1000).toFixed(1)} ms/d` : '—'}</span>
+          <div className="flex items-center gap-1.5 text-[#5C596B]" title="Wall time per simulation day">
+            <Clock className="w-3.5 h-3.5 text-[#8A8BFE]" strokeWidth={1.75} />
+            <span className="tabular-nums text-[#0F0F0F]">{currentFrame?.wall_time_sec ? `${(currentFrame.wall_time_sec * 1000).toFixed(1)} ms wall time / sim day` : '—'}</span>
           </div>
 
           {(ds.llm_latency_ms || 0) > 0 && (
-            <div className="flex items-center gap-1.5 text-slate-300">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>LLM {ds.llm_latency_ms} ms • {currentFrame?.decisions_per_sec?.toFixed(1) || 0} dec/s</span>
+            <div className="flex items-center gap-1.5 text-[#5C596B] tabular-nums">
+              <Zap className="w-3.5 h-3.5 text-[#D69A35]" strokeWidth={1.75} />
+              <span>LLM {ds.llm_latency_ms} ms · {currentFrame?.decisions_per_sec?.toFixed(1) || 0} dec/s</span>
             </div>
           )}
 
-          <div className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded border text-[11px] font-semibold ${backendChip.cls}`}>
-            <Cpu className="w-3 h-3" />
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 border border-[#E2DFEC] text-[11px] font-medium text-[#0F0F0F]">
+            <Cpu className="w-3 h-3 text-[#8A8BFE]" strokeWidth={1.75} />
             <span>{backendChip.label}</span>
           </div>
 
           <button
             onClick={() => setReducedMotion(!reducedMotion)}
-            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] border transition ${
-              reducedMotion ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
-            }`}
+            className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border transition ${reducedMotion ? 'bg-[#FFF6E5] text-[#9E6A12] border-[#FBBF24]/30' : 'bg-white/95 text-[#5C596B] border-[#E2DFEC] hover:text-[#0F0F0F]'
+              }`}
           >
             {reducedMotion ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
             <span>{reducedMotion ? 'Reduced Motion' : 'Motion: ON'}</span>
@@ -557,57 +659,62 @@ export const SimulateStage: React.FC = () => {
         </div>
       </div>
 
-      {/* Progress Bar & Thin Decision-Source Bar */}
-      <div className="bg-slate-950 px-6 py-1.5 space-y-1">
-        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-blue-500 transition-all duration-300"
-            style={{ width: `${Math.min(100, Math.round(((displayDay + 1) / Math.max(1, maxHorizon)) * 100))}%` }}
-          />
-        </div>
-        {(dsInd + dsCoh + dsCache + dsRule + dsDeg > 0) && (
-          <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden flex" title={`LLM Ind: ${dsInd}, Cohort: ${dsCoh}, Cache: ${dsCache}, Rule: ${dsRule}, Degraded: ${dsDeg}`}>
-            <div className="bg-emerald-500 h-full" style={{ width: `${(dsInd / dsTotal) * 100}%` }} />
-            <div className="bg-teal-400 h-full" style={{ width: `${(dsCoh / dsTotal) * 100}%` }} />
-            <div className="bg-blue-500 h-full" style={{ width: `${(dsCache / dsTotal) * 100}%` }} />
-            <div className="bg-slate-500 h-full" style={{ width: `${(dsRule / dsTotal) * 100}%` }} />
-            <div className="bg-amber-500 h-full" style={{ width: `${(dsDeg / dsTotal) * 100}%` }} />
+      {/* Single Clean Continuous Progress Indicator */}
+      {(() => {
+        const pct = Math.min(100, Math.round(((displayDay + 1) / Math.max(1, maxHorizon)) * 100));
+        const isErr = isBackendError || runnerState?.state === 'failed';
+        const barBg = isErr
+          ? 'bg-[#F28B95]'
+          : isCompleted
+            ? 'bg-[#34D399]'
+            : 'bg-gradient-to-r from-[#8A8BFE] to-[#B7E56A]';
+        return (
+          <div className="bg-[#EFEFF6]/95 px-6 py-2 border-b border-[#E2DFEC] flex items-center gap-4">
+            <div className="flex-1 h-1.5 bg-[#EFEFF6] rounded-full overflow-hidden">
+              <div className={`h-full rounded-full transition-all duration-300 ${barBg}`} style={{ width: `${pct}%` }} />
+            </div>
+            <span className="text-[11px] font-mono tabular-nums text-[#1F1E26] shrink-0">
+              {pct}% · Day {displayDay}/{maxHorizon}
+            </span>
           </div>
-        )}
-      </div>
+        );
+      })()}
 
-      {/* Top Controls Bar */}
-      <div className="bg-white border-b border-slate-200 px-6 py-3 sticky top-0 z-30 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3 flex-wrap">
+      {/* Scientific Execution Toolbar (Grouped by Purpose) */}
+      <div className="bg-white/95 backdrop-blur-md border-b border-[#E2DFEC] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Group 1: Run Management */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-slate-500 uppercase font-semibold">Active Run:</span>
-            <select
+            <span className="text-[10px] text-[#5C596B] uppercase font-semibold tracking-wider shrink-0">Run</span>
+            <DarkSelect
+              ariaLabel="Active Run"
               value={activeJobId}
-              onChange={(e) => setSearchParams({ jobId: e.target.value })}
-              className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-800 font-mono font-semibold"
+              onValueChange={(val) => setSearchParams({ jobId: val })}
+              className="max-w-[340px] h-8 rounded-full"
+              options={validJobs.map((j) => ({
+                value: j.job_id,
+                label: `${j.job_id} · ${j.request?.scenario_id || 'scenario'} (${j.status})`,
+                description: `${(j.request?.scale_agents || 0).toLocaleString()} agents · ${j.total_days}d`,
+              }))}
+            />
+            <button
+              onClick={() => setLaunchModalOpen(true)}
+              className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-full bg-[#B7E56A] hover:bg-[#BEF54D] text-[#0F0F0F] text-xs font-semibold transition-colors shrink-0"
             >
-              {validJobs.map((j) => (
-                <option key={j.job_id} value={j.job_id}>
-                  {j.job_id} ({j.request?.scenario_id || 'scenario'} • {(j.request?.scale_agents || 0).toLocaleString()} agents • {j.total_days}d • {j.status})
-                </option>
-              ))}
-            </select>
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>New Run</span>
+            </button>
           </div>
 
-          <button
-            onClick={() => setLaunchModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition"
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>New Run</span>
-          </button>
+          {(isRunningState || isPausedState || isBackendError || (isCompleted && liveFrames.length > 0)) && (
+            <span className="hidden sm:inline-block h-5 w-px bg-[#EFEFF6]" />
+          )}
 
-          <span className="text-slate-300">|</span>
-
+          {/* Group 2: Execution */}
           {isRunningState && (
             <button
               onClick={handlePause}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5"
+              className="h-8 px-3 rounded-full bg-[#FBBF24]/15 hover:bg-[#FBBF24]/25 text-[#9E6A12] border border-[#FBBF24]/30 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
             >
               <Pause className="w-3.5 h-3.5" />
               <span>Pause</span>
@@ -625,13 +732,13 @@ export const SimulateStage: React.FC = () => {
               </button>
               <button
                 onClick={() => handleStep(1)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EFEFF6] hover:bg-[#EFEFF6] text-[#1F1E26] font-semibold text-xs"
               >
                 +1 Day
               </button>
               <button
                 onClick={() => handleStep(7)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EFEFF6] hover:bg-[#EFEFF6] text-[#1F1E26] font-semibold text-xs"
               >
                 +7 Days
               </button>
@@ -641,7 +748,7 @@ export const SimulateStage: React.FC = () => {
           {(isRunningState || isPausedState || isBackendError) && (
             <button
               onClick={handleStop}
-              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs flex items-center gap-1.5"
+              className="h-8 px-3 rounded-full bg-[#D65C68]/15 hover:bg-[#D65C68]/25 text-[#C24150] border border-[#D65C68]/35 font-medium text-xs inline-flex items-center gap-1.5 transition-colors"
             >
               <Square className="w-3 h-3" />
               <span>Stop</span>
@@ -650,25 +757,24 @@ export const SimulateStage: React.FC = () => {
 
           {/* Post-completion Replay Playback Controls */}
           {isCompleted && liveFrames.length > 0 && (
-            <div className="flex items-center gap-2 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+            <div className="h-8 flex items-center gap-2 bg-[#EFEFF6] px-3 rounded-full border border-[#E2DFEC]">
               <button
                 onClick={() => {
                   if (replayDay === null || replayDay >= maxComputedDay) setReplayDay(0);
                   setIsReplaying(!isReplaying);
                 }}
-                className="text-xs font-semibold text-blue-700 flex items-center gap-1"
+                className="text-xs font-semibold text-[#0F0F0F] flex items-center gap-1"
               >
                 {isReplaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{isReplaying ? 'Pause Playback' : 'Replay'}</span>
+                <span>{isReplaying ? 'Pause' : 'Replay'}</span>
               </button>
-              <span className="text-[10px] text-slate-500 uppercase font-semibold">playback of recorded run:</span>
+              <span className="text-[10px] text-[#5C596B] uppercase font-medium hidden md:inline">playback:</span>
               {[1, 2, 5].map((spd) => (
                 <button
                   key={spd}
                   onClick={() => setReplaySpeed(spd)}
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
-                    replaySpeed === spd ? 'bg-white text-blue-600 font-bold shadow-2xs' : 'text-slate-600'
-                  }`}
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-colors ${replaySpeed === spd ? 'bg-[#8A8BFE]/20 text-[#0F0F0F] font-semibold' : 'text-[#5C596B] hover:text-[#0F0F0F]'
+                    }`}
                 >
                   {spd} d/s
                 </button>
@@ -677,11 +783,12 @@ export const SimulateStage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Group 3 & 4: Intervention, Exploration & Status */}
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => setInterveneModalOpen(true)}
             disabled={!isRunningState && !isPausedState}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-xs font-semibold"
+            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-[#FBBF24]/15 hover:bg-[#FBBF24]/25 border border-[#FBBF24]/30 disabled:opacity-40 text-[#9E6A12] text-xs font-medium transition-colors"
           >
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>Inject Intervention</span>
@@ -689,11 +796,12 @@ export const SimulateStage: React.FC = () => {
           <button
             onClick={() => setBranchModalOpen(true)}
             disabled={liveFrames.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-semibold"
+            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-[#EFEFF6] hover:bg-white/[0.12] border border-[#DCD8E8] disabled:opacity-40 text-[#0F0F0F] text-xs font-medium transition-colors"
           >
-            <GitBranch className="w-3.5 h-3.5" />
+            <GitBranch className="w-3.5 h-3.5 text-[#8A8BFE]" />
             <span>Branch Timeline</span>
           </button>
+          <span className="hidden sm:inline-block h-5 w-px bg-[#EFEFF6]" />
           <Link to="/validation">
             <TrustBadge status={valCard?.status} size="sm" />
           </Link>
@@ -702,26 +810,63 @@ export const SimulateStage: React.FC = () => {
 
       {/* Main Content */}
       <div className="p-6 space-y-6 max-w-7xl mx-auto w-full">
+        {/* R6-A/E: Persistent SYNTHETIC DATA & DEMO MODE Banners */}
+        {(runnerState?.synthetic || currentFrame?.synthetic || runnerState?.region_loaded === 'reference_london') && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FBBF24]/15 border border-[#FBBF24]/30 rounded-2xl px-4 py-3 text-[#7A510B] text-xs">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-[#FBBF24] shrink-0" />
+              <span className="font-semibold uppercase tracking-wider">
+                {runnerState?.synthetic || currentFrame?.synthetic ? 'SYNTHETIC DATA' : 'DEMO MODE'}
+              </span>
+              <span className="text-[#1F1E26]">
+                Region loaded: <code className="font-mono font-semibold text-[#0F0F0F]">{runnerState?.region_loaded || currentFrame?.region_loaded || 'unknown'}</code>
+                {' · '}Pack status: <code className="font-mono text-[#0F0F0F]">{runnerState?.pack_status || currentFrame?.pack_status || 'synthetic'}</code>
+                {runnerState?.behavior_mode_effective && (
+                  <>
+                    {' · '}Behavior: <code className="font-mono font-semibold text-[#0F0F0F]">{runnerState.behavior_mode_effective}</code>
+                    <span className="text-[#5C596B]"> ({runnerState.behavior_mode_source || 'scenario'})</span>
+                  </>
+                )}
+              </span>
+            </div>
+            {runnerState?.region_loaded === 'reference_london' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FBBF24]/15 border border-[#FBBF24]/30 text-[#9E6A12] font-medium text-[11px]">
+                Partial Pack (capacity/venues missing)
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* R6-E: Extinguished Outbreak Banner */}
+        {isCompleted && curInfectious === 0 && (currentFrame?.global_counts?.E ?? 0) === 0 && (
+          <div className="bg-[#ECF7F3] border border-[#34D399]/30 rounded-2xl px-4 py-3 flex items-center gap-3 text-[#25866C] text-xs font-medium">
+            <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0" />
+            <span>
+              <strong className="text-[#0F0F0F]">Outbreak Extinguished:</strong> Zero active infectious or exposed cases remain at Day {displayDay}.
+            </span>
+          </div>
+        )}
+
         {/* Preparing Population Banner */}
         {isPreparingState && (
-          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-center gap-3 text-blue-900 text-xs font-medium">
-            <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+          <div className="bg-[#8A8BFE]/15 border border-[#8A8BFE]/30 rounded-2xl p-4 flex items-center gap-3 text-[#3D3E99] text-xs font-medium">
+            <Loader2 className="w-4 h-4 animate-spin text-[#8A8BFE]" />
             <span>{runnerState?.reason || 'Preparing population...'}</span>
           </div>
         )}
 
         {/* Inline Backend Error Card (D5) */}
         {(isBackendError || runnerState?.state === 'failed') && (
-          <div className="bg-rose-50 border border-rose-300 rounded-2xl p-5 space-y-3 text-rose-950 shadow-sm">
+          <div className="bg-[#F28B95]/15 border border-[#F28B95]/30 rounded-2xl p-5 space-y-3 text-[#7A1F29]">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1 flex-1">
-                <h4 className="text-sm font-bold">
+              <AlertTriangle className="w-5 h-5 text-[#C24150] shrink-0 mt-0.5" />
+              <div className="space-y-1 flex-1 min-w-0">
+                <h4 className="text-sm font-semibold text-[#C24150]">
                   {isBackendError ? `LLM Backend Error at Day ${displayDay}` : 'Simulation Failed'}
                 </h4>
-                <p className="text-xs text-rose-800 font-mono">{runnerState?.reason || hookError}</p>
+                <p className="text-xs text-[#1F1E26] font-mono break-words">{runnerState?.reason || hookError}</p>
                 {preflight?.remediation && (
-                  <p className="text-xs text-rose-700">Remediation: {preflight.remediation}</p>
+                  <p className="text-xs text-[#5C596B]">Remediation: {preflight.remediation}</p>
                 )}
               </div>
             </div>
@@ -729,19 +874,19 @@ export const SimulateStage: React.FC = () => {
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   onClick={handleRetry}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-full bg-[#B7E56A] hover:bg-[#BEF54D] text-[#0F0F0F] text-xs font-semibold transition-colors"
                 >
                   Retry
                 </button>
                 <button
                   onClick={handleContinueRule}
-                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-full bg-[#FBBF24]/20 hover:bg-[#FBBF24]/30 text-[#9E6A12] border border-[#FBBF24]/35 text-xs font-medium transition-colors"
                 >
                   Continue in rule mode from Day {displayDay} (marks degraded)
                 </button>
                 <button
                   onClick={handleStop}
-                  className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-full bg-[#EFEFF6] hover:bg-[#E6E4F0] text-[#0F0F0F] border border-[#DCD8E8] text-xs font-medium transition-colors"
                 >
                   Stop
                 </button>
@@ -750,78 +895,142 @@ export const SimulateStage: React.FC = () => {
           </div>
         )}
 
-        {/* Telemetry Gauges */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Reproduction R_eff (estimated)</span>
-            <div className={`text-xl font-mono font-bold ${curREff === null ? 'text-slate-400' : curREff > 1.0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-              {curREff !== null ? curREff.toFixed(2) : '—'}
+        {/* Asymmetric Cockpit Telemetry Hierarchy */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Primary Epidemiological Command Card */}
+          <DarkMetricPanel
+            className="lg:col-span-5 flex flex-col justify-between"
+            eyebrow="Reproduction R_eff (Estimated)"
+            badge={`Day ${displayDay}`}
+            badgeTone="lime"
+          >
+            <div className="space-y-4">
+              <div className="flex items-baseline gap-3">
+                <span
+                  className={`text-4xl font-light font-mono tabular-nums tracking-tight ${
+                    curREff === null ? 'text-[#A8A5B8]' : curREff > 1.0 ? 'text-[#F28B95]' : 'text-[#BEF54D]'
+                  }`}
+                >
+                  {curREff !== null ? curREff.toFixed(2) : '—'}
+                </span>
+                <span className="text-xs text-[#D0CDDB]/85">
+                  {curREff !== null ? (curREff > 1.0 ? 'Expanding wave' : 'Sub-threshold') : 'Awaiting interval'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/10">
+                <FeaturedMetric
+                  label="Active Infectious"
+                  value={curInfectious.toLocaleString()}
+                  tone="periwinkle"
+                />
+                <FeaturedMetric
+                  label="Cumulative Deaths"
+                  value={curDeaths.toLocaleString()}
+                  tone="white"
+                />
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500">
-              {curREff !== null ? 'Estimated over generation interval' : 'Insufficient days for estimate'}
-            </p>
-          </div>
+          </DarkMetricPanel>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Active Infectious Cases</span>
-            <div className="text-xl font-mono font-bold text-amber-600">{curInfectious.toLocaleString()}</div>
-            <p className="text-[11px] text-slate-500">Day {displayDay} cumulative deaths: {curDeaths.toLocaleString()}</p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Acute General Beds</span>
-            {hasCapacity && acuteCap !== null ? (
-              <>
-                <div className={`text-xl font-mono font-bold ${(acuteOccupancyPct ?? 0) >= 85 ? 'text-rose-600' : 'text-blue-600'}`}>
-                  {curAcuteBeds.toLocaleString()}{' '}
-                  <span className="text-xs text-slate-500 font-normal">/ {acuteCap.toLocaleString()} ({acuteOccupancyPct}%)</span>
+          {/* Clinical Capacity Cluster */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="surface-panel p-5 rounded-2xl flex flex-col justify-between space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] uppercase font-semibold text-[#5C596B] tracking-wider">Acute General Beds</span>
+                {hasCapacity && acuteOccupancyPct !== null && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${acuteOccupancyPct >= 85 ? 'bg-[#F28B95]/15 text-[#B83B47]' : 'bg-[#8A8BFE]/15 text-[#0F0F0F]'
+                      }`}
+                  >
+                    {acuteOccupancyPct}%
+                  </span>
+                )}
+              </div>
+              {hasCapacity && acuteCap !== null ? (
+                <>
+                  <div className="text-2xl font-light font-mono tabular-nums text-[#0F0F0F]">
+                    <span className="font-semibold">{curAcuteBeds.toLocaleString()}</span>
+                    <span className="text-xs text-[#5C596B]"> / {acuteCap.toLocaleString()}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-full bg-[#EFEFF6] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${(acuteOccupancyPct ?? 0) >= 85 ? 'bg-[#D65C68]' : 'bg-[#8A8BFE]'
+                          }`}
+                        style={{ width: `${Math.min(100, acuteOccupancyPct ?? 0)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#5C596B]">
+                      {(acuteOccupancyPct ?? 0) >= 85 ? 'High hospital utilization' : 'Within pack capacity'}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-1">
+                  <div className="text-sm font-mono font-medium text-[#5C596B]">Capacity not provided</div>
+                  <p className="text-[11px] text-[#5C596B]">Region pack omits bed capacity</p>
                 </div>
-                <p className="text-[11px] text-slate-500">{(acuteOccupancyPct ?? 0) >= 85 ? 'High utilization' : 'Within pack capacity'}</p>
-              </>
-            ) : (
-              <>
-                <div className="text-sm font-mono font-semibold text-slate-400">Capacity not provided</div>
-                <p className="text-[11px] text-slate-400">Region pack omits bed capacity</p>
-              </>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">ICU / Critical Care</span>
-            {hasCapacity && icuCap !== null ? (
-              <>
-                <div className={`text-xl font-mono font-bold ${isIcuBreached ? 'text-rose-600' : 'text-purple-600'}`}>
-                  {curIcuBeds.toLocaleString()}{' '}
-                  <span className="text-xs text-slate-500 font-normal">/ {icuCap.toLocaleString()} ({icuOccupancyPct}%)</span>
+            <div className="surface-panel p-5 rounded-2xl flex flex-col justify-between space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] uppercase font-semibold text-[#5C596B] tracking-wider">ICU / Critical Care</span>
+                {hasCapacity && icuOccupancyPct !== null && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isIcuBreached ? 'bg-[#F28B95]/15 text-[#B83B47]' : 'bg-[#34D399]/15 text-[#25866C]'
+                      }`}
+                  >
+                    {icuOccupancyPct}%
+                  </span>
+                )}
+              </div>
+              {hasCapacity && icuCap !== null ? (
+                <>
+                  <div className="text-2xl font-light font-mono tabular-nums text-[#0F0F0F]">
+                    <span className="font-semibold">{curIcuBeds.toLocaleString()}</span>
+                    <span className="text-xs text-[#5C596B]"> / {icuCap.toLocaleString()}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-full bg-[#EFEFF6] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${isIcuBreached ? 'bg-[#D65C68]' : 'bg-[#25866C]'}`}
+                        style={{ width: `${Math.min(100, icuOccupancyPct ?? 0)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-[#5C596B]">
+                      {isIcuBreached ? `CRITICAL BREACH (+${icuUnserved} unserved)` : 'Critical care headroom available'}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-1">
+                  <div className="text-sm font-mono font-medium text-[#5C596B]">Capacity not provided</div>
+                  <p className="text-[11px] text-[#5C596B]">Region pack omits ICU capacity</p>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  {isIcuBreached ? `CRITICAL BREACH (+${icuUnserved} unserved)` : 'Critical care headroom available'}
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="text-sm font-mono font-semibold text-slate-400">Capacity not provided</div>
-                <p className="text-[11px] text-slate-400">Region pack omits ICU capacity</p>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Trajectory Chart + Diorama */}
+        {/* Trajectory Chart + Sampled Agents */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-2">
+          <div className="lg:col-span-2 surface-panel rounded-2xl p-6 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-amber-500" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#8A8BFE]" />
                 Outbreak Trajectory Curves
               </span>
-              <span className="text-[10px] font-mono text-slate-500">Day {displayDay} / {maxHorizon}</span>
+              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EFEFF6] text-[#5C596B]">
+                Day {displayDay} / {maxHorizon}
+              </span>
             </div>
-            <ReactECharts option={chartOption} style={{ height: '300px', width: '100%' }} />
+            <ReactECharts option={chartOption} style={{ height: '310px', width: '100%' }} />
 
             {isCompleted && liveFrames.length > 0 && (
               <div className="pt-2 flex items-center gap-3">
-                <span className="font-mono text-xs text-slate-400 font-semibold">D0</span>
+                <span className="font-mono text-xs text-[#777582] font-semibold">D0</span>
                 <input
                   type="range"
                   min={0}
@@ -831,53 +1040,29 @@ export const SimulateStage: React.FC = () => {
                     setIsReplaying(false);
                     setReplayDay(Number(e.target.value));
                   }}
-                  className="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  className="flex-1 h-2 bg-[#EFEFF6] rounded-lg appearance-none cursor-pointer accent-blue-600"
                 />
-                <span className="font-mono text-xs text-slate-400 font-semibold">D{maxComputedDay}</span>
+                <span className="font-mono text-xs text-[#777582] font-semibold">D{maxComputedDay}</span>
               </div>
             )}
           </div>
 
-          {/* Sampled Agents Diorama */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-3 flex flex-col justify-between">
+          {/* Sampled Agents Node Field */}
+          <div className="surface-panel rounded-2xl p-5 space-y-3 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-blue-600" />
+              <div className="flex items-center justify-between pb-2.5 border-b border-[#D0CDDB]/60">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#8A8BFE]" />
                   Sampled Agents (n={sampledAgents.length})
                 </span>
               </div>
-              <div className="mt-3 h-48 bg-slate-900 rounded-xl relative overflow-hidden p-3 border border-slate-800">
-                {reducedMotion ? (
-                  <div className="h-full flex flex-col justify-center items-center text-center p-4">
-                    <p className="text-xs text-slate-300 font-semibold mb-2">Reduced Motion Active</p>
-                    <div className="flex gap-3 text-xs font-mono">
-                      <span className="text-sky-400">S: {sampledAgents.filter((a) => a.state === 'S').length}</span>
-                      <span className="text-amber-400">I: {sampledAgents.filter((a) => a.state.startsWith('I')).length}</span>
-                      <span className="text-emerald-400">R: {sampledAgents.filter((a) => a.state === 'R').length}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="w-full h-full relative">
-                    {sampledAgents.slice(0, 120).map((ag, idx) => {
-                      const isInf = ag.state.startsWith('I');
-                      const isRec = ag.state === 'R';
-                      const isExp = ag.state === 'E';
-                      const color = isInf ? '#ef4444' : isExp ? '#fbbf24' : isRec ? '#10b981' : '#38bdf8';
-                      const left = ((idx * 17 + displayDay * 3) % 92) + 4;
-                      const top = ((idx * 23 + (isInf ? displayDay * 2 : 0)) % 88) + 6;
-                      return (
-                        <div
-                          key={ag.id}
-                          onClick={() => setInspectAgentId(ag.id)}
-                          title={`Agent #${ag.id} (${ag.home_area} -> ${ag.work_area}) State: ${ag.state}`}
-                          className="absolute w-2.5 h-2.5 rounded-full transition-all duration-500 cursor-pointer hover:scale-150"
-                          style={{ left: `${left}%`, top: `${top}%`, backgroundColor: color }}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
+              <div className="mt-3">
+                <SampledAgentsCanvas
+                  agents={sampledAgents}
+                  areaNameMap={areaNameMap}
+                  reducedMotion={reducedMotion}
+                  onSelectAgent={(id) => setInspectAgentId(id)}
+                />
               </div>
             </div>
           </div>
@@ -885,60 +1070,94 @@ export const SimulateStage: React.FC = () => {
 
         {/* Regional Area Grid & Narrative Feed */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="lg:col-span-2 surface-panel rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-indigo-600" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-2">
+                <Layers className="w-3.5 h-3.5 text-[#8A8BFE]" />
                 Area Telemetry (Day {displayDay})
               </h3>
-              <span className="text-[11px] font-mono text-slate-500">{Object.keys(areaMetrics).length} Areas</span>
+              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EFEFF6] text-[#5C596B]">
+                {Object.keys(areaMetrics).length} Areas
+              </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {Object.entries(areaMetrics).map(([aid, met]) => (
-                <button
-                  key={aid}
-                  onClick={() => setSelectedAreaId(selectedAreaId === aid ? null : aid)}
-                  className={`p-3 rounded-xl border text-left transition ${
-                    selectedAreaId === aid ? 'border-blue-500 bg-blue-50/50' : 'border-slate-200 bg-slate-50/50 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="font-mono font-bold text-xs text-slate-800">{aid}</span>
-                    <span className="text-[10px] font-bold px-1.5 rounded bg-slate-200 text-slate-700">
-                      {(met.prevalence_rate * 100).toFixed(1)}% Prev
-                    </span>
-                  </div>
-                  <div className="text-sm font-bold text-slate-900">{met.active_infections} active</div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    +{met.new_infections_today} new • {Math.round(met.mean_compliance * 100)}% comp
-                  </div>
-                </button>
-              ))}
+              {Object.entries(areaMetrics).map(([aid, met]) => {
+                const areaLabel = areaNameMap.get(aid) || aid;
+                const isSelected = selectedAreaId === aid;
+                return (
+                  <button
+                    key={aid}
+                    onClick={() => setSelectedAreaId(isSelected ? null : aid)}
+                    className={`p-3 rounded-xl border text-left transition-all ${isSelected
+                      ? 'border-[#0F0F0F] bg-[#BEF54D]/25 shadow-xs'
+                      : 'border-[#E2DFEC] bg-[#EFEFF6] hover:bg-[#EFEFF6] hover:border-[#D0CDDB]'
+                      }`}
+                  >
+                    <div className="flex justify-between items-center gap-1 mb-1">
+                      <span className="font-semibold text-xs text-[#0F0F0F] truncate" title={areaLabel !== aid ? `${areaLabel} (${aid})` : aid}>
+                        {areaLabel}
+                      </span>
+                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-full bg-[#8A8BFE]/15 text-[#0F0F0F] shrink-0">
+                        {(met.prevalence_rate * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                    {areaLabel !== aid && (
+                      <div className="text-[10px] font-mono text-[#5C596B] truncate mb-0.5">{aid}</div>
+                    )}
+                    <div className="text-sm font-semibold font-mono tabular-nums text-[#0F0F0F]">{met.active_infections} active</div>
+                    <div className="text-[10px] font-mono text-[#5C596B] mt-0.5">
+                      +{met.new_infections_today} new · {Math.round(met.mean_compliance * 100)}% comp
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-3 flex flex-col">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+          <div className="surface-panel rounded-2xl p-6 space-y-3 flex flex-col">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#E2DFEC]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[#8A8BFE]" />
                 Event Feed
               </span>
-              {activeJobId && (
-                <button onClick={() => navigate(`/agents?jobId=${activeJobId}`)} className="text-[10px] text-blue-600 font-semibold hover:underline">
-                  Inspect Agents &rarr;
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Filter event severity"
+                  value={eventSeverityFilter}
+                  onChange={(e) => setEventSeverityFilter(e.target.value as any)}
+                  className="text-[10px] bg-transparent border border-[#E2DFEC] rounded-full px-2 py-0.5 text-[#0F0F0F]"
+                >
+                  <option value="all">All</option>
+                  <option value="critical">Critical</option>
+                  <option value="warning">Warning</option>
+                  <option value="info">Info</option>
+                </select>
+                {activeJobId && (
+                  <button onClick={() => navigate(`/agents?jobId=${activeJobId}`)} className="text-[10px] text-[#0F0F0F] bg-[#BEF54D] px-2 py-0.5 rounded-full font-semibold hover:bg-[#AEEC35]">
+                    Agents
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex-1 max-h-64 overflow-y-auto space-y-2 pr-1 text-xs">
-              {narrativeFeed.map((ev, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] space-y-0.5">
-                  <div className="flex justify-between font-mono text-[10px] text-slate-500">
-                    <span>Day {ev.day}</span>
-                    <span className="uppercase font-bold">{ev.severity}</span>
+            <div className="flex-1 max-h-64 overflow-y-auto space-y-2.5 pr-1 text-xs">
+              {narrativeFeed.length === 0 ? (
+                <div className="text-[11px] text-[#5C596B] italic py-4 text-center">No events matching filter</div>
+              ) : (
+                narrativeFeed.map((ev, idx) => (
+                  <div key={`${ev.day}-${idx}`} className="p-3 rounded-xl border border-[#DCD8E8] bg-[#F8F7FC] text-[11px] space-y-1">
+                    <div className="flex justify-between items-center font-mono text-[10px] text-[#5C596B]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#8A8BFE]" />
+                        Day {ev.day}
+                      </span>
+                      <span className="uppercase font-semibold px-1.5 py-0.2 rounded bg-white/95 border border-[#E2DFEC] text-[#0F0F0F]">
+                        {ev.severity}
+                      </span>
+                    </div>
+                    <p className="font-medium text-[#0F0F0F]">{ev.message}</p>
                   </div>
-                  <p className="font-medium text-slate-800">{ev.message}</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -947,13 +1166,13 @@ export const SimulateStage: React.FC = () => {
       {/* Launch Modal (D1: One Flow + Preflight + Limits) */}
       {launchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl text-slate-900 space-y-4">
-            <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+          <div className="w-full max-w-lg bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl text-[#0F0F0F] space-y-4">
+            <div className="flex justify-between items-center pb-3 border-b border-[#E2DFEC]">
               <h3 className="text-base font-bold flex items-center gap-2">
-                <Play className="w-4 h-4 text-blue-600 fill-blue-600" />
+                <Play className="w-4 h-4 text-[#8A8BFE] fill-blue-600" />
                 Run Simulation
               </h3>
-              <button onClick={() => setLaunchModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+              <button onClick={() => setLaunchModalOpen(false)} className="text-[#777582] hover:text-[#1F1E26]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -961,14 +1180,14 @@ export const SimulateStage: React.FC = () => {
             <form onSubmit={handleLaunchSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Region</label>
-                  <select value={formRegion} onChange={(e) => setFormRegion(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2">
+                  <label className="block text-[#5C596B] font-semibold mb-1">Region</label>
+                  <select value={formRegion} onChange={(e) => setFormRegion(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
                     {regions?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Disease Pathogen</label>
-                  <select value={formDisease} onChange={(e) => setFormDisease(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2">
+                  <label className="block text-[#5C596B] font-semibold mb-1">Disease Pathogen</label>
+                  <select value={formDisease} onChange={(e) => setFormDisease(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
                     {diseases?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </div>
@@ -976,17 +1195,17 @@ export const SimulateStage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Scenario</label>
-                  <select value={formScenario} onChange={(e) => setFormScenario(e.target.value)} className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2">
+                  <label className="block text-[#5C596B] font-semibold mb-1">Scenario</label>
+                  <select value={formScenario} onChange={(e) => setFormScenario(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
                     {scenarios?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Behavior Mode</label>
+                  <label className="block text-[#5C596B] font-semibold mb-1">Behavior Mode</label>
                   <select
                     value={formBehaviorMode}
                     onChange={(e) => handleBehaviorModeChange(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2"
+                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2"
                   >
                     <option value="decision_model">Gemini Decision 1 (LLM Probabilities)</option>
                     <option value="full_agent">Full Agent Reasoning (LLM Deliberation)</option>
@@ -999,17 +1218,20 @@ export const SimulateStage: React.FC = () => {
 
               {/* Preflight Status Line */}
               <div
-                className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${
-                  preflightLoading
-                    ? 'bg-slate-50 border-slate-200 text-slate-600'
+                className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${preflightLoading
+                  ? 'bg-[#F8F7FC] border-[#E2DFEC] text-[#5C596B]'
+                  : preflightFallbackWarning
+                    ? 'bg-[#EFEFF6] border-[#DCD8E8] text-[#9E6A12]'
                     : preflight?.ok
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
-                }`}
+                      ? 'bg-[#EFEFF6] border-[#DCD8E8] text-[#1E7A60]'
+                      : 'bg-[#EFEFF6] border-[#DCD8E8] text-[#C24150]'
+                  }`}
               >
                 <div className="flex items-start gap-2">
                   {preflightLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  ) : preflightFallbackWarning ? (
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   ) : preflight?.ok ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   ) : (
@@ -1024,20 +1246,26 @@ export const SimulateStage: React.FC = () => {
                     )}
                   </div>
                 </div>
-                {formBehaviorMode !== 'rule' && formBehaviorMode !== 'none' && (
+                {(formBehaviorMode !== 'rule' && formBehaviorMode !== 'none') || preflightFallbackWarning ? (
                   <button
                     type="button"
-                    onClick={() => runPreflightCheck(formBehaviorMode, true)}
-                    className="px-2.5 py-1 rounded bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100 shrink-0"
+                    onClick={() => {
+                      if (preflightFallbackWarning) {
+                        handleBehaviorModeChange('decision_model');
+                      } else {
+                        runPreflightCheck(formBehaviorMode, true);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded bg-white/95 border border-[#DCD8E8] text-[#1F1E26] font-semibold hover:bg-[#EFEFF6] shrink-0"
                   >
-                    Re-check
+                    {preflightFallbackWarning ? 'Retry LLM' : 'Re-check'}
                   </button>
-                )}
+                ) : null}
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Population</label>
+                  <label className="block text-[#5C596B] font-semibold mb-1">Population</label>
                   <input
                     type="number"
                     min={limits?.min_agents ?? 100}
@@ -1045,22 +1273,22 @@ export const SimulateStage: React.FC = () => {
                     step={1000}
                     value={formAgents}
                     onChange={(e) => setFormAgents(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono"
+                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Horizon (Days)</label>
+                  <label className="block text-[#5C596B] font-semibold mb-1">Horizon (Days)</label>
                   <input
                     type="number"
                     min={limits?.min_horizon ?? 1}
                     max={limits?.max_horizon ?? 365}
                     value={formHorizon}
                     onChange={(e) => setFormHorizon(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono"
+                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-600 font-semibold mb-1">Deep LLM Agents</label>
+                  <label className="block text-[#5C596B] font-semibold mb-1">Deep LLM Agents</label>
                   <input
                     type="number"
                     min={0}
@@ -1068,27 +1296,27 @@ export const SimulateStage: React.FC = () => {
                     value={formDeepAgents}
                     onChange={(e) => setFormDeepAgents(Number(e.target.value))}
                     disabled={formBehaviorMode === 'rule' || formBehaviorMode === 'none'}
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono disabled:opacity-50"
+                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono disabled:opacity-50"
                   />
                 </div>
               </div>
 
               {resourceEstimate && (
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] grid grid-cols-3 gap-2 font-mono">
-                  <div><span className="text-slate-500 block">Memory</span>{resourceEstimate.estimated_memory_mb} MB</div>
-                  <div><span className="text-slate-500 block">Est. Time</span>{resourceEstimate.estimated_wallclock_seconds}s</div>
-                  <div><span className="text-slate-500 block">Est. Cost</span>${(resourceEstimate.estimated_cost_usd || 0).toFixed(4)}</div>
+                <div className="p-3 bg-[#F8F7FC] border border-[#E2DFEC] rounded-xl text-[11px] grid grid-cols-3 gap-2 font-mono">
+                  <div><span className="text-[#5C596B] block">Memory</span>{resourceEstimate.estimated_memory_mb} MB</div>
+                  <div><span className="text-[#5C596B] block">Est. Time</span>{resourceEstimate.estimated_wallclock_seconds}s</div>
+                  <div><span className="text-[#5C596B] block">Est. Cost</span>${(resourceEstimate.estimated_cost_usd || 0).toFixed(4)}</div>
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
-                <button type="button" onClick={() => setLaunchModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600">
+              <div className="flex justify-end gap-3 pt-3 border-t border-[#E2DFEC]">
+                <button type="button" onClick={() => setLaunchModalOpen(false)} className="px-4 py-2 rounded-lg border border-[#E2DFEC] text-[#5C596B]">
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isLaunching || preflightLoading || !preflightPasses}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-semibold flex items-center gap-2"
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-[#0F0F0F] font-semibold flex items-center gap-2"
                 >
                   {isLaunching ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                   <span>{isLaunching ? 'Starting...' : 'Run simulation'}</span>
@@ -1102,12 +1330,12 @@ export const SimulateStage: React.FC = () => {
       {/* Intervene Modal */}
       {interveneModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-semibold">Inject Intervention (Day {displayDay})</h3>
               <button onClick={() => setInterveneModalOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            <select id="interventionSelect" className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-xs">
+            <select id="interventionSelect" className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2.5 text-xs">
               <option value="transit">Emergency Transit Circuit Breaker (-65% travel)</option>
               <option value="mask">Mandatory Indoor Mask Promotion</option>
               <option value="icu">Regional ICU Surge Allocation</option>
@@ -1126,7 +1354,7 @@ export const SimulateStage: React.FC = () => {
                     stringency: 0.7,
                   });
                 }}
-                className="px-4 py-2 rounded-lg bg-amber-500 text-white text-xs font-semibold"
+                className="px-4 py-2 rounded-lg bg-[#EFEFF6]0 text-[#0F0F0F] text-xs font-semibold"
               >
                 Inject
               </button>
@@ -1138,7 +1366,7 @@ export const SimulateStage: React.FC = () => {
       {/* Branch Modal */}
       {branchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-semibold">Branch from Day {displayDay}</h3>
               <button onClick={() => setBranchModalOpen(false)}><X className="w-4 h-4" /></button>
@@ -1147,11 +1375,11 @@ export const SimulateStage: React.FC = () => {
               type="text"
               value={branchName}
               onChange={(e) => setBranchName(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-xs"
+              className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2.5 text-xs"
             />
             <div className="flex justify-end gap-3">
               <button onClick={() => setBranchModalOpen(false)} className="px-4 py-2 rounded-lg border text-xs">Cancel</button>
-              <button onClick={handleCreateBranch} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">
+              <button onClick={handleCreateBranch} className="px-4 py-2 rounded-lg bg-blue-600 text-[#0F0F0F] text-xs font-semibold">
                 Fork Run
               </button>
             </div>

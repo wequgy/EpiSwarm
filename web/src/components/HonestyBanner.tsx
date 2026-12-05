@@ -1,50 +1,46 @@
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/client';
 import { TrustBadge } from './TrustBadge';
 import { AlertTriangle, Database, Activity } from 'lucide-react';
+import { useTrustStatus } from '../hooks/useTrustStatus';
 
-export const HonestyBanner: React.FC = () => {
-  const { data: card } = useQuery({
-    queryKey: ['validationCard'],
-    queryFn: api.getValidationCard,
-    staleTime: 60_000,
-  });
-
-  const status = card?.status || 'UNCALIBRATED';
+export const HonestyBanner: React.FC<{ activeJobId?: string | null }> = ({ activeJobId }) => {
+  const trust = useTrustStatus(activeJobId);
+  const status = trust.validationStatus;
 
   return (
-    <div className="bg-white border-b border-slate-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-4 text-xs">
-      <div className="flex items-center gap-3">
-        <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-          <Activity className="w-4 h-4 text-blue-600" />
-          Empirical Validation:
+    <div className="bg-[#EFEFF6]/90 border-b border-[#E2DFEC] px-6 py-2 flex flex-wrap items-center justify-between gap-4 text-[11px]">
+      <div className="flex items-center gap-2.5">
+        <span className="font-medium text-[#5C596B] flex items-center gap-1.5">
+          <Activity className="w-3.5 h-3.5 text-[#6E6FF5]" strokeWidth={1.75} />
+          Validation
         </span>
         <TrustBadge status={status} size="sm" />
-        <span className="text-slate-500 hidden sm:inline">
-          {status === 'UNVALIDATED' ? (
-            <span className="text-rose-700 font-medium">
-              Held-out evaluation FAILED (0/2 passed: Wave 3 peak 33d late / 0.30x ratio; Wave 2 compromised). Fresh external dataset required.
-            </span>
+        <span className="text-[#5C596B] hidden sm:inline">
+          {status === 'VALIDATED' ? (
+            `Empirically validated (${trust.targetsPassed} targets passed)`
           ) : status === 'PARTIALLY_VALIDATED' ? (
-            'Calibrated on London Wave 1 (targets partially satisfied)'
-          ) : status === 'VALIDATED' ? (
-            'Empirically validated on out-of-sample surveillance benchmarks'
+            `Partially validated (${trust.targetsPassed} targets passed)`
+          ) : status === 'UNVALIDATED' ? (
+            <span className="text-[#C24150] font-medium">
+              Unvalidated ({trust.targetsPassed} held-out targets passed) — exploratory use only
+            </span>
           ) : (
-            'Pre-registered benchmarks pending empirical multi-target verification'
+            `Uncalibrated (${trust.targetsPassed} targets passed)`
           )}
         </span>
       </div>
 
-      <div className="flex items-center gap-4 text-slate-600">
+      <div className="flex items-center gap-3 text-[#5C596B] font-mono">
         <span className="flex items-center gap-1.5">
-          <Database className="w-3.5 h-3.5 text-slate-400" />
-          Ledger: <strong className="text-slate-700">SHA-256 Checksummed</strong>
+          <Database className="w-3 h-3 text-[#5C596B]" strokeWidth={1.75} />
+          Pack: <strong className="text-[#0F0F0F] font-medium">{trust.packStatus}</strong>
         </span>
-        <span className="flex items-center gap-1.5 bg-amber-50 text-amber-800 px-2 py-0.5 rounded border border-amber-200">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-          Evidence Class C (Assumed Defaults)
-        </span>
+        {trust.isDemo && (
+          <span className="flex items-center gap-1 bg-[#FFF6E5] text-[#9E6A12] px-2 py-0.5 rounded-full border border-[#F2D59B]">
+            <AlertTriangle className="w-3 h-3 text-[#B87914]" strokeWidth={1.75} />
+            {trust.demoLabel}
+          </span>
+        )}
       </div>
     </div>
   );

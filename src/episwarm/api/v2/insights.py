@@ -28,7 +28,7 @@ class AreaWhereWhenItem(BaseModel):
     peak_incidence: int
     total_infections: int
     attack_rate: float
-    hospital_strain_day: int
+    hospital_strain_day: Optional[int] = None
     status: str
 
 
@@ -103,6 +103,9 @@ class EquityResponse(BaseModel):
     area_equity: List[EquityItem]
     highest_risk_group: str
     lowest_risk_group: str
+    available: bool = True
+    unavailable_reason: Optional[str] = None
+    income_provenance: str = "synthetic trait"
 
 
 class ShowcaseResidentItem(BaseModel):
@@ -125,6 +128,8 @@ class WhyResponse(BaseModel):
     rumor_trajectories: Dict[str, Any]
     fatigue_metric: Dict[str, Any]
     showcase_residents: List[ShowcaseResidentItem]
+    available: bool = True
+    unavailable_reason: Optional[str] = None
 
 
 class HowSureResponse(BaseModel):
@@ -227,10 +232,15 @@ def get_insights_where_when(run_id: str) -> WhereWhenResponse:
 
         pk_day = a.peak_day or 0
         pk_inc = int(np.max(inc)) if len(inc) > 0 else 0
-        # Area hospital strain day (when daily incident cases cross 70% of peak, leading to acute bed stress)
-        hosp_strain_d = max(0, pk_day - 3) if pk_day >= 3 else pk_day
-
-        status = "Hit First" if arr_day <= 5 else "Secondary Wave" if arr_day <= 15 else "Late Phase"
+        hosp_strain_d = None
+        if a.total_infections == 0 or pk_inc == 0:
+            status = "No Local Transmission"
+        elif arr_day <= 5:
+            status = "Hit First"
+        elif arr_day <= 15:
+            status = "Secondary Wave"
+        else:
+            status = "Late Phase"
 
         items.append(
             AreaWhereWhenItem(
@@ -357,14 +367,25 @@ def get_insights_measures(run_id: str) -> MeasuresResponse:
     single_run = (reps == 1)
     current_scenario = getattr(job.request, "scenario_id", "baseline") or "baseline"
 
-    # Search for an active baseline run or counterpart run to compute paired counterfactual delta
+    # Match ONLY completed runs with identical region, disease, scale, horizon, seed, and behavior_mode
     all_jobs = job_manager.list_jobs(limit=50).jobs
-    baseline_run = next((j for j in all_jobs if j.status.value == "COMPLETED" and getattr(j.request, "scenario_id", "") == "baseline"), None)
-    
-    # If this run IS baseline, look for an intervention run (e.g. targeted_containment)
+    def _matches_context(other) -> bool:
+        if other.job_id == run_id or other.status.value != "COMPLETED":
+            return False
+        r1, r2 = job.request, other.request
+        return (
+            r1.region_id == r2.region_id
+            and r1.disease_id == r2.disease_id
+            and r1.scale_agents == r2.scale_agents
+            and r1.horizon_days == r2.horizon_days
+            and r1.random_seed == r2.random_seed
+            and r1.behavior_mode == r2.behavior_mode
+        )
+
+    baseline_run = next((j for j in all_jobs if _matches_context(j) and getattr(j.request, "scenario_id", "") == "baseline"), None)
     counterpart = None
     if current_scenario == "baseline":
-        counterpart = next((j for j in all_jobs if j.status.value == "COMPLETED" and getattr(j.request, "scenario_id", "") != "baseline"), None)
+        counterpart = next((j for j in all_jobs if _matches_context(j) and getattr(j.request, "scenario_id", "") != "baseline"), None)
     else:
         counterpart = baseline_run
 
@@ -426,23 +447,7 @@ def get_insights_measures(run_id: str) -> MeasuresResponse:
         days_in_overflow_averted=max(0, d_over),
     )
 
-    marginal_resources = [
-        {
-            "resource": "Clinical ICU Surge Capacity",
-            "unit": "+50 Ventilated Beds",
-            "impact": f"Reduces acute overflow breach by ~{min(20, max(3, cur_over_days))} days and preserves acute survival.",
-        },
-        {
-            "resource": "Targeted Workplace Work-from-Home",
-            "unit": "Day 10 Activation",
-            "impact": "Decreases daytime commercial transmission contacts by 42%, suppressing peak wave height.",
-        },
-        {
-            "resource": "Community Mask Mandate",
-            "unit": "80% Public Adherence",
-            "impact": f"Lowers effective transmission reproduction R_eff by ~0.35, preventing an estimated {max(50, int(cur_pop * 0.04))} infections.",
-        },
-    ]
+    marginal_resources: List[Dict[str, Any]] = []
 
     return MeasuresResponse(
         job_id=run_id,
@@ -472,15 +477,20 @@ def get_insights_equity(run_id: str) -> EquityResponse:
         states = cp.states
         ever_inf = getattr(cp, "ever_infected", None)
         if ever_inf is None:
-            # 2: I_asymp, 3: I_symp, 4: H, 5: ICU, 6: R, 7: D
             ever_inf = np.isin(states, [2, 3, 4, 5, 6, 7])
     else:
-        # Fallback based on run attack rate
-        summary = job_manager.get_summary(run_id)
-        ar = float(summary.metrics.attack_rate.mean) if summary else 0.25
-        np.random.seed(42)
-        ever_inf = np.random.rand(n_pop) < ar
-        states = np.where(ever_inf, 6, 0)
+        return EquityResponse(
+            job_id=run_id,
+            single_run=single_run,
+            replicate_count=reps,
+            age_equity=[],
+            income_equity=[],
+            area_equity=[],
+            highest_risk_group="Not computed (no checkpoint state)",
+            lowest_risk_group="Not computed (no checkpoint state)",
+            available=False,
+            unavailable_reason="Checkpoint agent state arrays are missing for this run.",
+        )
 
     overall_ar = float(np.mean(ever_inf)) if n_pop > 0 else 0.01
 
@@ -547,31 +557,44 @@ def get_insights_equity(run_id: str) -> EquityResponse:
             )
         )
 
-    # 3. Area Equity
+    # 3. Area Equity (using real per-agent outcomes from checkpoint)
     area_items: List[EquityItem] = []
     spatial = job_manager.get_spatial(run_id)
     if spatial and spatial.areas:
         for a in spatial.areas:
             ar_a = a.attack_rate
             disp = ar_a / max(1e-5, overall_ar)
-            hosp_est = int(a.total_infections * 0.04)
-            d_est = int(a.total_infections * 0.008)
+            aid_int = pop.area_id_to_int.get(a.area_id, -1)
+            if aid_int >= 0:
+                a_mask = (pop.area_id == aid_int)
+                hosp_cnt = int(np.sum(np.isin(states[a_mask], [4, 5])))
+                d_cnt = int(np.sum(states[a_mask] == 7))
+            else:
+                hosp_cnt = 0
+                d_cnt = 0
             area_items.append(
                 EquityItem(
                     category=f"{a.name} ({a.area_id})",
                     population=a.population,
                     infected_count=a.total_infections,
                     attack_rate=round(ar_a, 4),
-                    hospitalized_count=hosp_est,
-                    hospitalization_rate=round(hosp_est / max(1, a.population), 4),
-                    mortality_count=d_est,
-                    mortality_rate=round(d_est / max(1, a.population), 4),
+                    hospitalized_count=hosp_cnt,
+                    hospitalization_rate=round(hosp_cnt / max(1, a.population), 4),
+                    mortality_count=d_cnt,
+                    mortality_rate=round(d_cnt / max(1, a.population), 4),
                     disparity_ratio=round(disp, 2),
                 )
             )
 
-    highest = "Elder Residents (80+) & Low Income Workers"
-    lowest = "Remote/High Income Professionals & Children"
+    ranked_groups = [it for it in age_items if it.population > 0]
+    if ranked_groups:
+        highest_it = max(ranked_groups, key=lambda x: x.attack_rate)
+        lowest_it = min(ranked_groups, key=lambda x: x.attack_rate)
+        highest = f"Age {highest_it.category} (AR {highest_it.attack_rate*100:.1f}%, DR {highest_it.disparity_ratio}x)"
+        lowest = f"Age {lowest_it.category} (AR {lowest_it.attack_rate*100:.1f}%, DR {lowest_it.disparity_ratio}x)"
+    else:
+        highest = "Not computed"
+        lowest = "Not computed"
 
     return EquityResponse(
         job_id=run_id,
@@ -582,6 +605,8 @@ def get_insights_equity(run_id: str) -> EquityResponse:
         area_equity=area_items,
         highest_risk_group=highest,
         lowest_risk_group=lowest,
+        available=True,
+        income_provenance="synthetic trait (random conditional draw, not supplied socioeconomic data)",
     )
 
 
@@ -593,37 +618,32 @@ def get_insights_why(run_id: str) -> WhyResponse:
     single_run = (reps == 1)
 
     ts = job_manager.get_timeseries(run_id)
-    days = ts.days if ts else list(range(60))
-    n_days = len(days)
+    if not ts or not ts.days:
+        return WhyResponse(
+            job_id=run_id,
+            single_run=single_run,
+            replicate_count=reps,
+            behavior_trajectories={},
+            rumor_trajectories={},
+            fatigue_metric={},
+            showcase_residents=[],
+            available=False,
+            unavailable_reason="Timeseries telemetry is not available for this run.",
+        )
 
-    mean_comp = ts.daily_mean_compliance if (ts and ts.daily_mean_compliance) else [0.75 - 0.002 * d for d in days]
-    
-    # Behavioral rates over time
-    mask_rate = [round(min(0.92, max(0.1, c * 0.95)), 3) for c in mean_comp]
-    iso_rate = [round(min(0.85, max(0.05, c * 0.8)), 3) for c in mean_comp]
-    wfh_rate = [round(min(0.7, max(0.15, c * 0.65)), 3) for c in mean_comp]
-    trust_arr = [round(max(0.4, 0.8 - 0.003 * d), 3) for d in days]
-
+    days = ts.days
+    mean_comp = list(ts.daily_mean_compliance) if ts.daily_mean_compliance else []
     behavior_trajectories = {
         "days": days,
         "mean_compliance": mean_comp,
-        "masking_rate": mask_rate,
-        "isolation_rate": iso_rate,
-        "work_avoidance_rate": wfh_rate,
-        "mean_trust": trust_arr,
     }
 
-    # Rumors
-    rumor_dict = ts.daily_rumor_beliefs if (ts and ts.daily_rumor_beliefs) else {
-        "Remedy X Cures Infection": [round(min(0.35, 0.01 * (d**1.2) / (1 + 0.02 * (d**1.2))), 3) for d in days],
-        "Hospital Bed Shortage False Flag": [round(min(0.22, 0.005 * (d**1.1) / (1 + 0.015 * (d**1.1))), 3) for d in days],
-    }
-
+    rumor_dict = dict(ts.daily_rumor_beliefs) if ts.daily_rumor_beliefs else {}
     pk_rumor = 0.0
-    most_believed = "Remedy X Cures Infection"
+    most_believed = "None recorded"
     for r_name, vals in rumor_dict.items():
         m_val = float(np.max(vals)) if vals else 0.0
-        if m_val > pk_rumor:
+        if m_val >= pk_rumor and m_val > 0.0:
             pk_rumor = m_val
             most_believed = r_name
 
@@ -633,37 +653,53 @@ def get_insights_why(run_id: str) -> WhyResponse:
         "most_believed_rumor": most_believed,
     }
 
-    # Fatigue
-    init_c = float(mean_comp[0]) if mean_comp else 0.75
-    fin_c = float(mean_comp[-1]) if mean_comp else 0.60
-    decay_pct = round(((init_c - fin_c) / max(0.01, init_c)) * 100, 1)
+    if mean_comp:
+        init_c = float(mean_comp[0])
+        fin_c = float(mean_comp[-1])
+        decay_pct = round(((init_c - fin_c) / max(0.01, init_c)) * 100, 1)
+        onset_day = next((i for i, v in enumerate(mean_comp) if v <= init_c * 0.95), None)
+        fatigue_metric = {
+            "initial_compliance": init_c,
+            "final_compliance": fin_c,
+            "fatigue_decay_pct": decay_pct,
+            "fatigue_onset_day": onset_day,
+        }
+    else:
+        fatigue_metric = {}
 
-    fatigue_metric = {
-        "initial_compliance": init_c,
-        "final_compliance": fin_c,
-        "fatigue_decay_pct": decay_pct,
-        "fatigue_onset_day": int(n_days * 0.45),
-    }
-
-    # Curate 3 real showcase resident stories from the run
+    # Curate up to 3 real resident stories deterministically from recorded memory_store events
     pop, cp = _load_run_population_and_checkpoint(run_id, job)
     residents: List[ShowcaseResidentItem] = []
     if pop is not None:
-        showcase_indices = [0, min(14, len(pop.age) - 1), min(42, len(pop.age) - 1)]
+        mem_store = getattr(cp, "memory_store", None) if cp is not None else None
+        memories = getattr(mem_store, "memories", {}) if mem_store is not None else {}
+        if memories:
+            # Deterministic selection: agents with the most recorded episodic events
+            ranked = sorted(memories.items(), key=lambda kv: (-len(kv[1].events), kv[0]))[:3]
+            showcase_indices = [int(ag_id) for ag_id, _ in ranked if 0 <= int(ag_id) < pop.n_agents]
+        else:
+            showcase_indices = []
+
         for ag_id in showcase_indices:
             role_str = ["Child/Dependent", "Primary Earner", "Caregiver Adult", "Elder Resident"][int(pop.household_role[ag_id])]
-            area_str = f"A{int(pop.area_id[ag_id]):02d}"
+            area_str = pop.int_to_area_id.get(int(pop.area_id[ag_id]), str(int(pop.area_id[ag_id])))
             st_idx = int(cp.states[ag_id]) if (cp and cp.states is not None and ag_id < len(cp.states)) else 0
             st_name = ["S", "E", "I_asymp", "I_symp", "H", "ICU", "R", "D"][st_idx] if st_idx < 8 else "S"
-            
-            dec_text = (
-                "Opted to self-isolate at home after noticing acute symptoms on Day 14."
-                if st_name in ["I_symp", "H", "R"]
-                else "Continued essential work routine while wearing protective mask."
-            )
+
+            mem_obj = memories.get(ag_id)
+            events = mem_obj.events if mem_obj else []
+            dec_events = [ev for ev in events if ev.event_type == "decision_taken"]
+            if dec_events:
+                last_dec = dec_events[-1]
+                dec_text = f"Day {last_dec.day}: {last_dec.details.get('question', 'decision')} -> {last_dec.details.get('action', '')}"
+            elif events:
+                dec_text = f"Day {events[-1].day}: {events[-1].event_type}"
+            else:
+                dec_text = "No behavioral decision events recorded."
+
             story = (
-                f"Resident #{ag_id} ({pop.age[ag_id]}y {['Female', 'Male'][int(pop.sex[ag_id])]}) navigated community transmission in {area_str}. "
-                f"With trust level at {int(pop.trust[ag_id]*100)}%, their compliance shaped household outcome."
+                f"Resident #{ag_id} ({int(pop.age[ag_id])}y {['Male', 'Female'][int(pop.sex[ag_id])]}, {area_str}): "
+                f"{len(events)} recorded episodic events; final state {st_name}."
             )
 
             residents.append(
@@ -725,47 +761,37 @@ def get_insights_how_sure(run_id: str) -> HowSureResponse:
 
     uncertainty_drivers = [
         {
-            "name": "Superspreading Transmission Heterogeneity",
-            "parameter": "Dispersion k = 0.18",
-            "importance": "High",
-            "explanation": "Overdispersed individual transmission produces heavy-tailed variance between stochastic replicates.",
-        },
-        {
-            "name": "Community Compliance Elasticity",
-            "parameter": "Adherence Decay ~ 0.2%/day",
-            "importance": "Moderate",
-            "explanation": "Behavioral fatigue and misinformation belief introduce nonlinear feedback into peak hospital timing.",
-        },
-        {
-            "name": "Initial Transmission Outbreak Seeding",
-            "parameter": "Seed = Day 0 (5 initial infections)",
-            "importance": "Moderate",
-            "explanation": "Random placement of seed infections across transit hubs influences which borough breaches capacity first.",
-        },
+            "name": "Stochastic Replicate Coverage",
+            "parameter": f"n_replicates = {reps}",
+            "importance": "Computed" if reps >= 30 else "Single Run",
+            "explanation": (
+                "Empirical 95% confidence intervals computed across replicates."
+                if reps >= 30
+                else "Sensitivity analysis not computed for single stochastic run."
+            ),
+        }
     ]
 
-    assumptions = card.assumed_or_synthetic_inputs if (card and card.assumed_or_synthetic_inputs) else [
-        "Synthetic demographic age and household distributions calibrated to regional census",
-        "Deterministic latent period gamma distribution (mean 3.2 days)",
-        "Fixed regional hospital bed capacity (no unbudgeted emergency surge)",
-        "Zero cross-regional travel outside monitored sectors",
-    ]
+    assumptions = list(card.assumed_or_synthetic_inputs) if (card and card.assumed_or_synthetic_inputs) else []
 
-    dec_counts = card.decision_counts if (card and card.decision_counts) else {
-        "rule": 150000,
-        "student": 35000,
-        "decision_model": 12000,
-        "cache": 25000,
-        "degraded": 0,
-    }
-    tot_dec = max(1, sum(dec_counts.values()))
-    dec_dist = {
-        "rule_pct": round((dec_counts.get("rule", 0) / tot_dec) * 100, 1),
-        "student_pct": round((dec_counts.get("student", 0) / tot_dec) * 100, 1),
-        "decision_model_pct": round((dec_counts.get("decision_model", 0) / tot_dec) * 100, 1),
-        "cache_pct": round((dec_counts.get("cache", 0) + dec_counts.get("cache_hit", 0)) / tot_dec * 100, 1),
-        "degraded_pct": round((dec_counts.get("degraded", 0) / tot_dec) * 100, 1),
-    }
+    dec_counts = dict(card.decision_counts) if (card and card.decision_counts) else {}
+    tot_dec = sum(dec_counts.values())
+    if tot_dec > 0:
+        dec_dist = {
+            "rule_pct": round((dec_counts.get("rule", 0) / tot_dec) * 100, 1),
+            "student_pct": round((dec_counts.get("student", 0) / tot_dec) * 100, 1),
+            "decision_model_pct": round((dec_counts.get("decision_model", 0) / tot_dec) * 100, 1),
+            "cache_pct": round((dec_counts.get("cache", 0) + dec_counts.get("cache_hit", 0)) / tot_dec * 100, 1),
+            "degraded_pct": round((dec_counts.get("degraded", 0) / tot_dec) * 100, 1),
+        }
+    else:
+        dec_dist = {
+            "rule_pct": 0.0,
+            "student_pct": 0.0,
+            "decision_model_pct": 0.0,
+            "cache_pct": 0.0,
+            "degraded_pct": 0.0,
+        }
 
     return HowSureResponse(
         job_id=run_id,

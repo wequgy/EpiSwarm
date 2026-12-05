@@ -71,6 +71,12 @@ class SimulationCheckpoint:
     current_compliance_fatigue: Optional[np.ndarray] = None
     memory_store: Optional[Any] = None
     decision_counts: Dict[str, int] = field(default_factory=dict)
+    deep_agents: Optional[np.ndarray] = None
+    agent_work_scale: Optional[np.ndarray] = None
+    agent_community_scale: Optional[np.ndarray] = None
+    seed_agent_mask: Optional[np.ndarray] = None
+    symptom_onset_day: Optional[np.ndarray] = None
+    ever_isolates: Optional[np.ndarray] = None
 
 
 @dataclass
@@ -160,6 +166,9 @@ def calibrate_beta_expectation(
     from venue structure and age-structured contact matrices, solves with Brent's method,
     and validates via a 2,000 index Monte Carlo trial with common random numbers.
     """
+    if target_r0 <= 0.0:
+        return 0.0, 0.0
+
     D = state_graph.mean_infectious_days
     from episwarm.population.age_bands import get_default_age_bands
     bands = age_bands or getattr(pop, "age_bands", None) or get_default_age_bands()

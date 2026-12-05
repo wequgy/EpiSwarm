@@ -13,11 +13,13 @@ from tests.fakes.fake_decision_server import FakeDecisionServer
 
 
 def _sample_question() -> DecisionQuestion:
+    from episwarm.packs.behavior import QuestionEffect
     return DecisionQuestion(
         id="mask_wearing",
         plain_instructions="Choose mask behavior.",
         options=["always", "sometimes", "never"],
         trigger="state_change",
+        effect=QuestionEffect(target="mask_protection", option_values={"always": 1.0, "sometimes": 0.5, "never": 0.0}),
     )
 
 
