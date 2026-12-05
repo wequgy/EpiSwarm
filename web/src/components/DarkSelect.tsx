@@ -33,12 +33,12 @@ export const DarkSelect: React.FC<DarkSelectProps> = ({
     <Select.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <Select.Trigger
         aria-label={ariaLabel}
-        className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8F7FC] border border-[#DCD8E8] text-xs text-[#0F0F0F] hover:border-[#B9B4CC] focus:outline-none focus:border-[#8A8BFE] focus:bg-white focus:ring-2 focus:ring-[#8A8BFE]/20 transition-all disabled:opacity-45 cursor-pointer min-w-0 ${className}`}
+        className={`inline-flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F7FAF7] border border-[#D4DFD7] text-xs text-[#172923] hover:border-[#B9B4CC] focus:outline-none focus:border-[#508675] focus:bg-white focus:ring-2 focus:ring-[#508675]/20 transition-all disabled:opacity-45 cursor-pointer min-w-0 ${className}`}
       >
         <span className="truncate font-mono text-left">
           {selected ? selected.label : placeholder}
         </span>
-        <Select.Icon className="shrink-0 text-[#5C596B]">
+        <Select.Icon className="shrink-0 text-[#4A6056]">
           <ChevronDown className="w-3.5 h-3.5" />
         </Select.Icon>
       </Select.Trigger>
@@ -47,21 +47,21 @@ export const DarkSelect: React.FC<DarkSelectProps> = ({
         <Select.Content
           position="popper"
           sideOffset={6}
-          className="z-[80] max-h-72 min-w-[var(--radix-select-trigger-width)] max-w-[90vw] overflow-hidden rounded-2xl bg-white/95 backdrop-blur-xl border border-[#DCD8E8] shadow-[0_20px_44px_-14px_rgba(15,15,15,0.22)] text-[#0F0F0F] animate-in fade-in-0 zoom-in-95"
+          className="z-[80] max-h-72 min-w-[var(--radix-select-trigger-width)] max-w-[90vw] overflow-hidden rounded-2xl bg-white/95 backdrop-blur-xl border border-[#D4DFD7] shadow-[0_20px_44px_-14px_rgba(15,15,15,0.22)] text-[#172923] animate-in fade-in-0 zoom-in-95"
         >
           <Select.Viewport className="p-1.5 space-y-0.5 max-h-68 overflow-y-auto">
             {options.map((opt) => (
               <Select.Item
                 key={opt.value}
                 value={opt.value}
-                className="relative flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs text-[#2E2C3A] outline-none cursor-pointer select-none data-[highlighted]:bg-[#EFEFF8] data-[highlighted]:text-[#0F0F0F] data-[state=checked]:bg-[#EDF9D4] data-[state=checked]:text-[#0F0F0F] data-[state=checked]:font-semibold"
+                className="relative flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs text-[#2E2C3A] outline-none cursor-pointer select-none data-[highlighted]:bg-[#E9F2EC] data-[highlighted]:text-[#172923] data-[state=checked]:bg-[#E6F2DA] data-[state=checked]:text-[#172923] data-[state=checked]:font-semibold"
               >
                 <div className="min-w-0 flex-1">
                   <Select.ItemText>
                     <span className="font-mono block truncate">{opt.label}</span>
                   </Select.ItemText>
                   {opt.description && (
-                    <span className="text-[10px] text-[#5C596B] block truncate mt-0.5">{opt.description}</span>
+                    <span className="text-[10px] text-[#4A6056] block truncate mt-0.5">{opt.description}</span>
                   )}
                 </div>
                 <Select.ItemIndicator className="shrink-0 text-[#4D770B]">

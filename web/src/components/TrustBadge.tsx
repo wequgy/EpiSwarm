@@ -52,7 +52,7 @@ export const TrustBadge: React.FC<TrustBadgeProps> = ({ status = 'UNCALIBRATED',
   }
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#EFEFF6] text-[#5C596B] border border-[#DCD8E8] ${sizeClasses}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold bg-[#EAF0E9] text-[#4A6056] border border-[#D4DFD7] ${sizeClasses}`}>
       <Shield className="w-3.5 h-3.5" />
       UNCALIBRATED
     </span>

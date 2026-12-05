@@ -312,19 +312,19 @@ export const CaseFile: React.FC = () => {
   const realInterventions: Array<Record<string, any>> = scenarioDetail?.interventions || [];
 
   return (
-    <div className="flex-1 flex bg-transparent overflow-hidden">
+    <div className="case-workspace workspace-page">
       <input ref={fileInputRef} type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={handleFileChange} />
 
       {/* Left Column: Collapsible Contextual Sidebar */}
       <aside
-        className={`bg-[#EAE7F2]/90 backdrop-blur-md border-r border-[#DFDCE8] flex flex-col shrink-0 transition-all duration-300 ${sidebarCollapsed ? 'w-16' : 'w-80'
+        className={`case-sidebar flex flex-col ${sidebarCollapsed ? 'is-collapsed' : ''
           }`}
       >
-        <div className={`p-3 border-b border-[#DFDCE8] ${sidebarCollapsed ? 'flex flex-col items-center gap-2' : 'space-y-2.5'}`}>
+        <div className={`p-3 border-b border-[#D4DFD7] ${sidebarCollapsed ? 'flex flex-col items-center gap-2' : 'space-y-2.5'}`}>
           <div className="flex items-center justify-between gap-2 w-full">
             {!sidebarCollapsed && (
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#5E5C6B] truncate">
-                Authority Case Files
+              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6056] truncate">
+                Case files
               </h2>
             )}
             <div className="flex items-center gap-1 ml-auto">
@@ -332,14 +332,14 @@ export const CaseFile: React.FC = () => {
                 <>
                   <button
                     onClick={handleCreateCase}
-                    className="text-xs font-semibold text-[#0F0F0F] bg-[#B7E56A] hover:bg-[#BEF54D] flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors"
+                    className="text-xs font-semibold text-[#172923] bg-[#B9DFA2] hover:bg-[#D0EF9F] flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors"
                   >
                     <Plus className="w-3 h-3" /> New
                   </button>
                   <button
                     onClick={handleDuplicateCase}
                     disabled={!selectedCaseId}
-                    className="text-xs font-medium text-[#5E5C6B] hover:text-[#0F0F0F] flex items-center gap-1 px-2 py-1 rounded-full hover:bg-white/10 disabled:opacity-40"
+                    className="text-xs font-medium text-[#4A6056] hover:text-[#172923] flex items-center gap-1 px-2 py-1 rounded-full hover:bg-white/10 disabled:opacity-40"
                     title="Duplicate selected case"
                   >
                     <Copy className="w-3 h-3" />
@@ -348,7 +348,7 @@ export const CaseFile: React.FC = () => {
               )}
               <button
                 onClick={toggleSidebar}
-                className="p-1.5 rounded-lg text-[#5E5C6B] hover:text-[#0F0F0F] hover:bg-white/10 transition-colors"
+                className="p-1.5 rounded-lg text-[#4A6056] hover:text-[#172923] hover:bg-white/10 transition-colors"
                 title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               >
@@ -359,7 +359,7 @@ export const CaseFile: React.FC = () => {
 
           {!sidebarCollapsed && (
             loadingCases ? (
-              <div className="text-xs text-[#777582] flex items-center gap-1.5 py-2">
+              <div className="text-xs text-[#52675C] flex items-center gap-1.5 py-2">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading case files…
               </div>
             ) : (
@@ -375,12 +375,12 @@ export const CaseFile: React.FC = () => {
                         setSelectedCaseId(c.id);
                       }}
                       className={`w-full text-left p-2.5 rounded-xl border transition-all ${isSelected
-                        ? 'bg-[#8A8BFE]/15 border-[#8A8BFE]/45 text-[#0F0F0F]'
-                        : 'bg-white/75 border-[#DFDCE8] hover:border-white/20 text-[#2B2936]'
+                        ? 'bg-[#508675]/15 border-[#508675]/45 text-[#172923]'
+                        : 'bg-white/75 border-[#D4DFD7] hover:border-white/20 text-[#2B2936]'
                         }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-xs font-semibold truncate text-[#0F0F0F]">
+                        <span className="text-xs font-semibold truncate text-[#172923]">
                           {c.title}
                         </span>
                         {c.is_demo && (
@@ -391,9 +391,9 @@ export const CaseFile: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                          <div className="h-full bg-[#8A8BFE] rounded-full" style={{ width: `${pct}%` }} />
+                          <div className="h-full bg-[#508675] rounded-full" style={{ width: `${pct}%` }} />
                         </div>
-                        <span className="text-[10px] font-mono text-[#5E5C6B]">{pct}%</span>
+                        <span className="text-[10px] font-mono text-[#4A6056]">{pct}%</span>
                       </div>
                     </button>
                   );
@@ -406,17 +406,17 @@ export const CaseFile: React.FC = () => {
             <button
               onClick={handleCreateCase}
               title="New Case File"
-              className="p-2 rounded-xl bg-[#B7E56A] hover:bg-[#BEF54D] text-[#0F0F0F] transition-colors"
+              className="p-2 rounded-xl bg-[#B9DFA2] hover:bg-[#D0EF9F] text-[#172923] transition-colors"
             >
               <Plus className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
+        <div className="case-sections p-2.5 xl:space-y-1">
           {!sidebarCollapsed && (
-            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#5E5C6B]">
-              8-Section Intake
+            <div className="hidden xl:block px-2 py-1 text-[11px] font-semibold text-[#4A6056]">
+              Case sections
             </div>
           )}
           {sections.map((sec, idx) => {
@@ -427,20 +427,21 @@ export const CaseFile: React.FC = () => {
               <button
                 key={idx}
                 onClick={() => setActiveSection(idx)}
+                aria-current={isActive ? 'step' : undefined}
                 title={`${idx + 1}. ${sec.title} — ${sec.desc}`}
                 className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center p-2.5' : 'justify-between p-2.5'} rounded-xl text-left transition-all border ${isActive
-                  ? 'bg-[#EDF9D4] text-[#0F0F0F] border-[#B7E56A]'
-                  : 'border-transparent text-[#1F1E26] hover:text-[#0F0F0F] hover:bg-white/70'
+                  ? 'bg-[#E6F2DA] text-[#172923] border-[#B9DFA2]'
+                  : 'border-transparent text-[#1F1E26] hover:text-[#172923] hover:bg-white/70'
                   }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#0F0F0F]' : 'text-[#5E5C6B]'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#172923]' : 'text-[#4A6056]'}`} />
                   {!sidebarCollapsed && (
                     <div className="truncate">
-                      <div className={`text-xs font-semibold leading-tight truncate ${isActive ? 'text-[#0F0F0F]' : ''}`}>
+                      <div className={`text-xs font-semibold leading-tight truncate ${isActive ? 'text-[#172923]' : ''}`}>
                         {idx + 1}. {sec.title}
                       </div>
-                      <div className="text-[10px] truncate text-[#5E5C6B]">
+                      <div className="text-[10px] truncate text-[#4A6056]">
                         {sec.desc}
                       </div>
                     </div>
@@ -448,9 +449,9 @@ export const CaseFile: React.FC = () => {
                 </div>
                 {!sidebarCollapsed && (
                   secDone ? (
-                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#0F0F0F]' : 'text-[#34D399]'}`} />
+                    <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#172923]' : 'text-[#34D399]'}`} />
                   ) : (
-                    <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#0F0F0F]' : 'text-[#777582]'}`} />
+                    <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#172923]' : 'text-[#52675C]'}`} />
                   )
                 )}
               </button>
@@ -458,29 +459,29 @@ export const CaseFile: React.FC = () => {
           })}
         </div>
 
-        <div className="p-3 border-t border-[#DFDCE8] bg-white/[0.02]">
+        <div className="p-3 border-t border-[#D4DFD7] bg-white/[0.02]">
           <button
             onClick={() => selectedCaseId && window.open(`/api/v2/case-files/${selectedCaseId}/export`, '_blank')}
             disabled={!selectedCaseId}
             title="Export Case Bundle (.zip)"
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-[#D4D0E0] bg-[#EFEDF5]/80 text-[#2B2936] hover:text-[#0F0F0F] hover:bg-white/[0.08] text-xs font-medium disabled:opacity-40 transition-colors"
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-[#C5D4C9] bg-[#EEF3ED]/80 text-[#2B2936] hover:text-[#172923] hover:bg-white/[0.08] text-xs font-medium disabled:opacity-40 transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#8A8BFE] shrink-0" />
+            <Download className="w-3.5 h-3.5 text-[#508675] shrink-0" />
             {!sidebarCollapsed && <span>Export Case Bundle (.zip)</span>}
           </button>
         </div>
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-y-auto p-5 lg:p-6 max-w-6xl mx-auto w-full space-y-4">
+      <div className="min-w-0 flex flex-col p-4 sm:p-6 xl:p-8 max-w-6xl mx-auto w-full space-y-5">
         {/* Compact Dark Hero Summary (~115px) */}
-        <section className="surface-hero-dark rounded-2xl px-5 py-4 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="min-w-0 space-y-1">
+        <section className="case-summary surface-hero-dark text-white flex flex-col gap-5">
+          <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-[#D0CDDB] border border-white/15">
+              <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-[#C1D5C9] border border-white/15">
                 Step {activeSection + 1} / {sections.length}
               </span>
-              <span className="text-[11px] text-[#D0CDDB]/80">
+              <span className="text-[11px] text-[#C1D5C9]/80">
                 {saveState === 'saving'
                   ? 'Saving…'
                   : saveState === 'saved'
@@ -490,34 +491,34 @@ export const CaseFile: React.FC = () => {
                       : 'Authority Case File'}
               </span>
             </div>
-            <h1 className="text-lg font-medium text-white tracking-tight truncate" title={activeCase?.title || 'Authority Case File'}>
+            <h1 className="text-white break-words" title={activeCase?.title || 'Authority Case File'}>
               {activeCase?.title || 'Authority Case File'}
             </h1>
-            <p className="text-xs text-[#D0CDDB]/80 truncate max-w-2xl" title={activeCase?.description}>
+            <p className="text-sm text-[#C1D5C9] max-w-xl" title={activeCase?.description}>
               {activeCase?.description || 'Configure outbreak parameters and upload regional data.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 shrink-0">
-            <div className="flex items-center gap-4 text-xs border-r border-white/10 pr-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4 text-xs">
               <div>
-                <span className="text-[10px] uppercase tracking-wider text-[#D0CDDB]/75 block">Completeness</span>
-                <span className="font-mono font-semibold text-[#BEF54D] tabular-nums">{completenessPct}%</span>
+                <span className="text-[10px] uppercase tracking-wider text-[#C1D5C9]/75 block">Completeness</span>
+                <span className="font-mono font-semibold text-[#D0EF9F] tabular-nums">{completenessPct}%</span>
               </div>
               <div>
-                <span className="text-[10px] uppercase tracking-wider text-[#D0CDDB]/75 block">Region</span>
-                <span className="font-mono font-medium text-[#B4B5FF] max-w-[130px] truncate block" title={formData.regionId}>
+                <span className="text-[10px] uppercase tracking-wider text-[#C1D5C9]/75 block">Region</span>
+                <span className="font-mono font-medium text-[#A8D3C3] max-w-[130px] truncate block" title={formData.regionId}>
                   {formData.regionId || '—'}
                 </span>
               </div>
               <div className="hidden sm:block">
-                <span className="text-[10px] uppercase tracking-wider text-[#D0CDDB]/75 block">Population</span>
+                <span className="text-[10px] uppercase tracking-wider text-[#C1D5C9]/75 block">Population</span>
                 <span className="font-mono font-medium text-white tabular-nums">
                   {formData.totalPopulation ? formData.totalPopulation.toLocaleString() : '—'}
                 </span>
               </div>
               <div className="hidden xl:block">
-                <span className="text-[10px] uppercase tracking-wider text-[#D0CDDB]/75 block">Pathogen</span>
+                <span className="text-[10px] uppercase tracking-wider text-[#C1D5C9]/75 block">Pathogen</span>
                 <span className="font-mono font-medium text-white max-w-[150px] truncate block" title={formData.diseaseId}>
                   {formData.diseaseId || '—'}
                 </span>
@@ -526,7 +527,7 @@ export const CaseFile: React.FC = () => {
             <button
               onClick={() => fileInputRef.current?.click()}
               disabled={!selectedCaseId}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#BEF54D] hover:bg-[#AEEC35] text-[#0F0F0F] text-xs font-semibold transition-colors disabled:opacity-40"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#D0EF9F] hover:bg-[#BCE486] text-[#172923] text-xs font-semibold transition-colors disabled:opacity-40"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>Import CSV / Excel</span>
@@ -545,12 +546,12 @@ export const CaseFile: React.FC = () => {
         )}
 
         <div className="surface-panel rounded-2xl p-5 space-y-5">
-          <div className="flex items-center justify-between border-b border-[#E2DFEC] pb-4">
+          <div className="flex items-center justify-between border-b border-[#D4DFD7] pb-4">
             <div>
-              <h3 className="text-base font-semibold text-[#0F0F0F]">
+              <h3 className="text-base font-semibold text-[#172923]">
                 Section {activeSection + 1}: {sections[activeSection].title}
               </h3>
-              <p className="text-xs text-[#5E5C6B] mt-0.5">{sections[activeSection].desc}</p>
+              <p className="text-xs text-[#4A6056] mt-0.5">{sections[activeSection].desc}</p>
             </div>
             {activeSection === 2 && (
               <button
@@ -661,14 +662,14 @@ export const CaseFile: React.FC = () => {
           )}
 
           {activeSection === 1 && (
-            <div className="p-4 rounded-lg bg-[#F7F6FA] border border-[#DFDCE8] space-y-3">
-              <p className="text-xs text-[#5E5C6B]">
+            <div className="p-4 rounded-lg bg-[#F7F6FA] border border-[#D4DFD7] space-y-3">
+              <p className="text-xs text-[#4A6056]">
                 Upload a CSV for venues or origin-destination commute flows, or download a template.
               </p>
               <div className="flex flex-wrap gap-3">
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 text-[#0F0F0F] text-xs font-medium hover:bg-blue-700"
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 text-[#172923] text-xs font-medium hover:bg-blue-700"
                 >
                   Upload CSV
                 </button>
@@ -783,7 +784,7 @@ export const CaseFile: React.FC = () => {
                     }}
                     className="w-full epi-input"
                   />
-                  {r0Meta?.description && <span className="text-[11px] text-[#777582] mt-1 block">{r0Meta.description}</span>}
+                  {r0Meta?.description && <span className="text-[11px] text-[#52675C] mt-1 block">{r0Meta.description}</span>}
                 </div>
                 <div>
                   <label className="epi-label">Incubation Mean (days)</label>
@@ -927,13 +928,13 @@ export const CaseFile: React.FC = () => {
                 Scenario Interventions ({realInterventions.length})
               </h4>
               {realInterventions.length === 0 ? (
-                <div className="p-4 rounded-lg border border-[#DFDCE8] bg-[#F7F6FA] text-xs text-[#5E5C6B]">
+                <div className="p-4 rounded-lg border border-[#D4DFD7] bg-[#F7F6FA] text-xs text-[#4A6056]">
                   No scheduled interventions in <code>{formData.scenarioId}</code> (unmitigated baseline).
                 </div>
               ) : (
-                <div className="border border-[#DFDCE8] rounded-lg overflow-hidden">
+                <div className="border border-[#D4DFD7] rounded-lg overflow-hidden">
                   <table className="min-w-full text-xs divide-y divide-slate-200">
-                    <thead className="bg-[#F7F6FA] text-[#5E5C6B] font-semibold">
+                    <thead className="bg-[#F7F6FA] text-[#4A6056] font-semibold">
                       <tr>
                         <th className="p-2.5 text-left">Window</th>
                         <th className="p-2.5 text-left">Measure</th>
@@ -941,14 +942,14 @@ export const CaseFile: React.FC = () => {
                         <th className="p-2.5 text-left">Stringency</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#ECEAF3]">
+                    <tbody className="divide-y divide-[#E5EDE6]">
                       {realInterventions.map((iv, idx) => (
                         <tr key={idx}>
                           <td className="p-2.5 font-mono">
                             Day {iv.start_day}–{iv.end_day}
                           </td>
-                          <td className="p-2.5 font-medium text-[#0F0F0F]">{iv.measure_type || iv.name}</td>
-                          <td className="p-2.5 text-[#5E5C6B]">{iv.area_id || 'ALL'}</td>
+                          <td className="p-2.5 font-medium text-[#172923]">{iv.measure_type || iv.name}</td>
+                          <td className="p-2.5 text-[#4A6056]">{iv.area_id || 'ALL'}</td>
                           <td className="p-2.5 font-mono">{Math.round(Number(iv.stringency ?? 1) * 100)}%</td>
                         </tr>
                       ))}
@@ -1026,7 +1027,7 @@ export const CaseFile: React.FC = () => {
 
           {activeSection === 7 && (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 flex items-start gap-3 text-xs text-[#0F0F0F]">
+              <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 flex items-start gap-3 text-xs text-[#172923]">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">Inputs for this pack run</div>
@@ -1050,7 +1051,7 @@ export const CaseFile: React.FC = () => {
                 <button
                   onClick={handleLaunchSimulation}
                   disabled={isLaunching}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#BEF54D] hover:bg-[#AEEC35] disabled:opacity-50 text-[#0F0F0F] font-semibold text-sm transition-colors"
+                  className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#D0EF9F] hover:bg-[#BCE486] disabled:opacity-50 text-[#172923] font-semibold text-sm transition-colors"
                 >
                   {isLaunching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
                   {isLaunching ? 'Launching…' : 'Launch pack simulation'}
@@ -1059,18 +1060,18 @@ export const CaseFile: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-4 border-t border-[#DFDCE8]">
+          <div className="flex items-center justify-between pt-4 border-t border-[#D4DFD7]">
             <button
               onClick={() => setActiveSection((prev) => Math.max(0, prev - 1))}
               disabled={activeSection === 0}
-              className="px-4 py-2 rounded-full border border-[#DFDCE8] bg-white/90 text-xs font-medium text-[#0F0F0F] hover:bg-[#EFEDF5]/80 disabled:opacity-40"
+              className="px-4 py-2 rounded-full border border-[#D4DFD7] bg-white/90 text-xs font-medium text-[#172923] hover:bg-[#EEF3ED]/80 disabled:opacity-40"
             >
               Previous
             </button>
             <button
               onClick={() => setActiveSection((prev) => Math.min(sections.length - 1, prev + 1))}
               disabled={activeSection === sections.length - 1}
-              className="px-5 py-2 rounded-full bg-[#0F0F0F] hover:bg-[#262626] text-white text-xs font-medium disabled:opacity-40"
+              className="px-5 py-2 rounded-full bg-[#172923] hover:bg-[#262626] text-white text-xs font-medium disabled:opacity-40"
             >
               Next Section
             </button>

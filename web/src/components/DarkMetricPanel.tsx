@@ -22,10 +22,10 @@ export const DarkMetricPanel: React.FC<DarkMetricPanelProps> = ({
   className = '',
 }) => {
   const badgeClasses = {
-    lime: 'bg-white/10 text-[#BEF54D] border-white/15',
-    periwinkle: 'bg-[#8A8BFE]/15 text-[#C9CAFD] border-[#8A8BFE]/30',
+    lime: 'bg-white/10 text-[#D0EF9F] border-white/15',
+    periwinkle: 'bg-[#508675]/15 text-[#C6E7D7] border-[#508675]/30',
     danger: 'bg-[#D65C68]/20 text-[#F28B95] border-[#D65C68]/35',
-    neutral: 'bg-white/10 text-[#D0CDDB] border-white/15',
+    neutral: 'bg-white/10 text-[#C1D5C9] border-white/15',
   }[badgeTone];
 
   return (
@@ -36,14 +36,14 @@ export const DarkMetricPanel: React.FC<DarkMetricPanelProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             {eyebrow && (
-              <span className="text-[10px] uppercase tracking-widest text-[#D0CDDB]/85 font-medium block">
+              <span className="text-[10px] uppercase tracking-widest text-[#C1D5C9]/85 font-medium block">
                 {eyebrow}
               </span>
             )}
             {title && (
               <h2 className="text-xl font-light text-white tracking-tight leading-snug">{title}</h2>
             )}
-            {subtitle && <p className="text-xs text-[#D0CDDB]/80 max-w-2xl">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-[#C1D5C9]/80 max-w-2xl">{subtitle}</p>}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -82,8 +82,8 @@ export const FeaturedMetric: React.FC<FeaturedMetricProps> = ({
   size = 'md',
 }) => {
   const valueColor = {
-    lime: 'text-[#BEF54D]',
-    periwinkle: 'text-[#B4B5FF]',
+    lime: 'text-[#D0EF9F]',
+    periwinkle: 'text-[#A8D3C3]',
     white: 'text-white',
     danger: 'text-[#F28B95]',
   }[tone];
@@ -93,14 +93,14 @@ export const FeaturedMetric: React.FC<FeaturedMetricProps> = ({
 
   return (
     <div className="space-y-1 min-w-0">
-      <span className="text-[10px] uppercase tracking-wider text-[#D0CDDB]/80 font-medium block">{label}</span>
+      <span className="text-[10px] uppercase tracking-wider text-[#C1D5C9]/80 font-medium block">{label}</span>
       <div
         className={`${valueSize} font-mono tabular-nums tracking-tight ${valueColor} truncate`}
         title={titleText}
       >
         {value}
       </div>
-      {sublabel && <span className="text-[11px] text-[#D0CDDB]/70 block">{sublabel}</span>}
+      {sublabel && <span className="text-[11px] text-[#C1D5C9]/70 block">{sublabel}</span>}
     </div>
   );
 };

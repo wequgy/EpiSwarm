@@ -493,11 +493,11 @@ export const SimulateStage: React.FC = () => {
       ? { label: 'Pure Epidemic (none)', cls: 'bg-slate-700 text-slate-200 border-slate-600' }
       : { label: 'Rule, explicit', cls: 'bg-slate-700 text-slate-200 border-slate-600' };
   if (dsDeg > 0) {
-    backendChip = { label: `Degraded (${dsDeg.toLocaleString()})`, cls: 'bg-[#EFEFF6]0/20 text-amber-300 border-amber-500/50' };
+    backendChip = { label: `Degraded (${dsDeg.toLocaleString()})`, cls: 'bg-[#EAF0E9]0/20 text-amber-300 border-amber-500/50' };
   } else if (dsCache > 0 && dsInd + dsCoh > 0) {
-    backendChip = { label: `LLM + Cache (${ds.model || 'Gemini'})`, cls: 'bg-[#EFEFF6]0/20 text-blue-300 border-blue-500/50' };
+    backendChip = { label: `LLM + Cache (${ds.model || 'Gemini'})`, cls: 'bg-[#EAF0E9]0/20 text-blue-300 border-blue-500/50' };
   } else if (dsInd + dsCoh > 0 || (effBm && !['rule', 'none'].includes(effBm))) {
-    backendChip = { label: `LLM Live (${ds.model || effBm})`, cls: 'bg-[#EFEFF6]0/20 text-emerald-300 border-emerald-500/50' };
+    backendChip = { label: `LLM Live (${ds.model || effBm})`, cls: 'bg-[#EAF0E9]0/20 text-emerald-300 border-emerald-500/50' };
   }
 
   // State pill (D4)
@@ -509,13 +509,13 @@ export const SimulateStage: React.FC = () => {
       return { label: connection === 'polling' ? 'Polling' : 'Reconnecting', cls: 'bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30' };
     }
     const st = runnerState?.state || (activeJob?.status.toLowerCase() ?? 'idle');
-    if (st === 'preparing' || st === 'preflighting') return { label: 'Preparing', cls: 'bg-[#8A8BFE]/15 text-[#0F0F0F] border border-[#8A8BFE]/30' };
-    if (st === 'running') return { label: 'Running', cls: 'bg-[#BEF54D] text-[#0F0F0F] border border-[#A6E22E]' };
+    if (st === 'preparing' || st === 'preflighting') return { label: 'Preparing', cls: 'bg-[#508675]/15 text-[#172923] border border-[#508675]/30' };
+    if (st === 'running') return { label: 'Running', cls: 'bg-[#D0EF9F] text-[#172923] border border-[#A6E22E]' };
     if (st === 'paused') return { label: 'Paused', cls: 'bg-[#FFF6E5] text-[#9E6A12] border border-[#FBBF24]/30' };
     if (st === 'completed') return { label: 'Completed', cls: 'bg-[#34D399]/15 text-[#25866C] border border-[#34D399]/30' };
     if (st === 'backend_error' || st === 'failed') return { label: 'Error', cls: 'bg-[#F28B95]/15 text-[#B83B47] border border-[#F28B95]/30' };
-    if (st === 'stopped') return { label: 'Stopped', cls: 'bg-[#EFEFF6] text-[#5C596B] border border-[#D0CDDB]' };
-    return { label: 'Idle', cls: 'bg-[#EFEFF6] text-[#5C596B] border border-[#E2DFEC]' };
+    if (st === 'stopped') return { label: 'Stopped', cls: 'bg-[#EAF0E9] text-[#4A6056] border border-[#C1D5C9]' };
+    return { label: 'Idle', cls: 'bg-[#EAF0E9] text-[#4A6056] border border-[#D4DFD7]' };
   };
   const statePill = getStatePill();
 
@@ -592,7 +592,7 @@ export const SimulateStage: React.FC = () => {
   const preflightPasses = formBehaviorMode === 'rule' || formBehaviorMode === 'none' || Boolean(preflight?.ok);
 
   return (
-    <div className="flex-1 flex flex-col bg-transparent text-[#0F0F0F] relative min-h-screen select-none">
+    <div className="workspace-page relative pb-10">
       {/* Toast Banner */}
       {toast && (
         <div
@@ -601,58 +601,63 @@ export const SimulateStage: React.FC = () => {
             ? 'bg-[#F28B95]/15 text-[#B83B47] border-[#F28B95]/30'
             : toast.kind === 'success'
               ? 'bg-[#34D399]/15 text-[#25866C] border-[#34D399]/30'
-              : 'bg-white/95 text-[#0F0F0F] border-[#E2DFEC]'
+              : 'bg-white/95 text-[#172923] border-[#D4DFD7]'
             }`}
         >
           <span>{toast.message}</span>
-          <button onClick={() => setToast(null)} className="text-[#5C596B] hover:text-[#0F0F0F]">
+          <button onClick={() => setToast(null)} className="text-[#4A6056] hover:text-[#172923]">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
+      <header className="workspace-page-heading">
+        <h1>Simulation</h1>
+        <p>Follow the run, inspect regional spread and manage live controls.</p>
+      </header>
+
       {/* Server-Driven Status Header (Light Lavender-Grey Cockpit Strip) */}
-      <div className="bg-[#EFEFF6] text-[#0F0F0F] px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs border-b border-[#E2DFEC]">
-        <div className="flex items-center gap-3">
+      <div className="bg-[#EAF0E9] text-[#172923] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs border-b border-[#D4DFD7]">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider ${statePill.cls}`}>
             {statePill.label}
           </span>
-          <span className="font-mono text-[#5C596B]">
-            Job <span className="text-[#0F0F0F] font-semibold">{activeJobId || 'None'}</span>
+          <span className="font-mono text-[#4A6056]">
+            Job <span className="text-[#172923] font-semibold">{activeJobId || 'None'}</span>
           </span>
           <span className="text-[#1F1E26]">/</span>
-          <span className="font-mono text-[#0F0F0F] font-semibold tabular-nums">
+          <span className="font-mono text-[#172923] font-semibold tabular-nums">
             Day {displayDay} / {maxHorizon}
           </span>
           {currentFrame?.date_iso && (
-            <span className="font-mono text-[#5C596B]">({currentFrame.date_iso})</span>
+            <span className="font-mono text-[#4A6056]">({currentFrame.date_iso})</span>
           )}
           {etaSec !== null && isRunningState && (
-            <span className="font-mono text-[#5C596B] tabular-nums">ETA {etaSec.toFixed(1)}s</span>
+            <span className="font-mono text-[#4A6056] tabular-nums">ETA {etaSec.toFixed(1)}s</span>
           )}
         </div>
 
         <div className="flex items-center gap-4 font-mono text-[11px]">
-          <div className="flex items-center gap-1.5 text-[#5C596B]" title="Wall time per simulation day">
-            <Clock className="w-3.5 h-3.5 text-[#8A8BFE]" strokeWidth={1.75} />
-            <span className="tabular-nums text-[#0F0F0F]">{currentFrame?.wall_time_sec ? `${(currentFrame.wall_time_sec * 1000).toFixed(1)} ms wall time / sim day` : '—'}</span>
+          <div className="flex items-center gap-1.5 text-[#4A6056]" title="Wall time per simulation day">
+            <Clock className="w-3.5 h-3.5 text-[#508675]" strokeWidth={1.75} />
+            <span className="tabular-nums text-[#172923]">{currentFrame?.wall_time_sec ? `${(currentFrame.wall_time_sec * 1000).toFixed(1)} ms wall time / sim day` : '—'}</span>
           </div>
 
           {(ds.llm_latency_ms || 0) > 0 && (
-            <div className="flex items-center gap-1.5 text-[#5C596B] tabular-nums">
+            <div className="flex items-center gap-1.5 text-[#4A6056] tabular-nums">
               <Zap className="w-3.5 h-3.5 text-[#D69A35]" strokeWidth={1.75} />
               <span>LLM {ds.llm_latency_ms} ms · {currentFrame?.decisions_per_sec?.toFixed(1) || 0} dec/s</span>
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 border border-[#E2DFEC] text-[11px] font-medium text-[#0F0F0F]">
-            <Cpu className="w-3 h-3 text-[#8A8BFE]" strokeWidth={1.75} />
+          <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/95 border border-[#D4DFD7] text-[11px] font-medium text-[#172923]">
+            <Cpu className="w-3 h-3 text-[#508675]" strokeWidth={1.75} />
             <span>{backendChip.label}</span>
           </div>
 
           <button
             onClick={() => setReducedMotion(!reducedMotion)}
-            className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border transition ${reducedMotion ? 'bg-[#FFF6E5] text-[#9E6A12] border-[#FBBF24]/30' : 'bg-white/95 text-[#5C596B] border-[#E2DFEC] hover:text-[#0F0F0F]'
+            className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border transition ${reducedMotion ? 'bg-[#FFF6E5] text-[#9E6A12] border-[#FBBF24]/30' : 'bg-white/95 text-[#4A6056] border-[#D4DFD7] hover:text-[#172923]'
               }`}
           >
             {reducedMotion ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -669,10 +674,10 @@ export const SimulateStage: React.FC = () => {
           ? 'bg-[#F28B95]'
           : isCompleted
             ? 'bg-[#34D399]'
-            : 'bg-gradient-to-r from-[#8A8BFE] to-[#B7E56A]';
+            : 'bg-gradient-to-r from-[#508675] to-[#B9DFA2]';
         return (
-          <div className="bg-[#EFEFF6]/95 px-6 py-2 border-b border-[#E2DFEC] flex items-center gap-4">
-            <div className="flex-1 h-1.5 bg-[#EFEFF6] rounded-full overflow-hidden">
+          <div className="bg-[#EAF0E9]/95 px-6 py-2 border-b border-[#D4DFD7] flex items-center gap-4">
+            <div className="flex-1 h-1.5 bg-[#EAF0E9] rounded-full overflow-hidden">
               <div className={`h-full rounded-full transition-all duration-300 ${barBg}`} style={{ width: `${pct}%` }} />
             </div>
             <span className="text-[11px] font-mono tabular-nums text-[#1F1E26] shrink-0">
@@ -683,16 +688,16 @@ export const SimulateStage: React.FC = () => {
       })()}
 
       {/* Scientific Execution Toolbar (Grouped by Purpose) */}
-      <div className="bg-white/95 backdrop-blur-md border-b border-[#E2DFEC] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white/95 backdrop-blur-md border-b border-[#D4DFD7] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Group 1: Run Management */}
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[#5C596B] uppercase font-semibold tracking-wider shrink-0">Run</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-[10px] text-[#4A6056] uppercase font-semibold tracking-wider shrink-0">Run</span>
             <DarkSelect
               ariaLabel="Active Run"
               value={activeJobId}
               onValueChange={(val) => setSearchParams({ jobId: val })}
-              className="max-w-[340px] h-8 rounded-full"
+              className="max-w-[min(340px,74vw)] h-8 rounded-full"
               options={validJobs.map((j) => ({
                 value: j.job_id,
                 label: `${j.job_id} · ${j.request?.scenario_id || 'scenario'} (${j.status})`,
@@ -701,7 +706,7 @@ export const SimulateStage: React.FC = () => {
             />
             <button
               onClick={() => setLaunchModalOpen(true)}
-              className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-full bg-[#B7E56A] hover:bg-[#BEF54D] text-[#0F0F0F] text-xs font-semibold transition-colors shrink-0"
+              className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-full bg-[#B9DFA2] hover:bg-[#D0EF9F] text-[#172923] text-xs font-semibold transition-colors shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5" />
               <span>New Run</span>
@@ -709,7 +714,7 @@ export const SimulateStage: React.FC = () => {
           </div>
 
           {(isRunningState || isPausedState || isBackendError || (isCompleted && liveFrames.length > 0)) && (
-            <span className="hidden sm:inline-block h-5 w-px bg-[#EFEFF6]" />
+            <span className="hidden sm:inline-block h-5 w-px bg-[#EAF0E9]" />
           )}
 
           {/* Group 2: Execution */}
@@ -734,13 +739,13 @@ export const SimulateStage: React.FC = () => {
               </button>
               <button
                 onClick={() => handleStep(1)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#EFEFF6] hover:bg-[#EFEFF6] text-[#1F1E26] font-semibold text-xs"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EAF0E9] hover:bg-[#EAF0E9] text-[#1F1E26] font-semibold text-xs"
               >
                 +1 Day
               </button>
               <button
                 onClick={() => handleStep(7)}
-                className="px-2.5 py-1.5 rounded-lg bg-[#EFEFF6] hover:bg-[#EFEFF6] text-[#1F1E26] font-semibold text-xs"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EAF0E9] hover:bg-[#EAF0E9] text-[#1F1E26] font-semibold text-xs"
               >
                 +7 Days
               </button>
@@ -759,23 +764,23 @@ export const SimulateStage: React.FC = () => {
 
           {/* Post-completion Replay Playback Controls */}
           {isCompleted && liveFrames.length > 0 && (
-            <div className="h-8 flex items-center gap-2 bg-[#EFEFF6] px-3 rounded-full border border-[#E2DFEC]">
+            <div className="h-8 flex items-center gap-2 bg-[#EAF0E9] px-3 rounded-full border border-[#D4DFD7]">
               <button
                 onClick={() => {
                   if (replayDay === null || replayDay >= maxComputedDay) setReplayDay(0);
                   setIsReplaying(!isReplaying);
                 }}
-                className="text-xs font-semibold text-[#0F0F0F] flex items-center gap-1"
+                className="text-xs font-semibold text-[#172923] flex items-center gap-1"
               >
                 {isReplaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{isReplaying ? 'Pause' : 'Replay'}</span>
               </button>
-              <span className="text-[10px] text-[#5C596B] uppercase font-medium hidden md:inline">playback:</span>
+              <span className="text-[10px] text-[#4A6056] uppercase font-medium hidden md:inline">playback:</span>
               {[1, 2, 5].map((spd) => (
                 <button
                   key={spd}
                   onClick={() => setReplaySpeed(spd)}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-colors ${replaySpeed === spd ? 'bg-[#8A8BFE]/20 text-[#0F0F0F] font-semibold' : 'text-[#5C596B] hover:text-[#0F0F0F]'
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-mono transition-colors ${replaySpeed === spd ? 'bg-[#508675]/20 text-[#172923] font-semibold' : 'text-[#4A6056] hover:text-[#172923]'
                     }`}
                 >
                   {spd} d/s
@@ -798,12 +803,12 @@ export const SimulateStage: React.FC = () => {
           <button
             onClick={() => setBranchModalOpen(true)}
             disabled={liveFrames.length === 0}
-            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-[#EFEFF6] hover:bg-white/[0.12] border border-[#DCD8E8] disabled:opacity-40 text-[#0F0F0F] text-xs font-medium transition-colors"
+            className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-[#EAF0E9] hover:bg-white/[0.12] border border-[#D4DFD7] disabled:opacity-40 text-[#172923] text-xs font-medium transition-colors"
           >
-            <GitBranch className="w-3.5 h-3.5 text-[#8A8BFE]" />
+            <GitBranch className="w-3.5 h-3.5 text-[#508675]" />
             <span>Branch Timeline</span>
           </button>
-          <span className="hidden sm:inline-block h-5 w-px bg-[#EFEFF6]" />
+          <span className="hidden sm:inline-block h-5 w-px bg-[#EAF0E9]" />
           <Link to={runLink('/validation', activeJobId)}>
             <TrustBadge status={valCard?.status} size="sm" />
           </Link>
@@ -811,7 +816,7 @@ export const SimulateStage: React.FC = () => {
       </div>
 
       {/* Main Content */}
-      <div className="p-6 space-y-6 max-w-7xl mx-auto w-full">
+      <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto w-full">
         {/* R6-A/E: Persistent SYNTHETIC DATA & DEMO MODE Banners */}
         {(runnerState?.synthetic || currentFrame?.synthetic || runnerState?.region_loaded === 'reference_london') && (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FBBF24]/15 border border-[#FBBF24]/30 rounded-2xl px-4 py-3 text-[#7A510B] text-xs">
@@ -821,12 +826,12 @@ export const SimulateStage: React.FC = () => {
                 {runnerState?.synthetic || currentFrame?.synthetic ? 'SYNTHETIC DATA' : 'DEMO MODE'}
               </span>
               <span className="text-[#1F1E26]">
-                Region loaded: <code className="font-mono font-semibold text-[#0F0F0F]">{runnerState?.region_loaded || currentFrame?.region_loaded || 'unknown'}</code>
-                {' · '}Pack status: <code className="font-mono text-[#0F0F0F]">{runnerState?.pack_status || currentFrame?.pack_status || 'synthetic'}</code>
+                Region loaded: <code className="font-mono font-semibold text-[#172923]">{runnerState?.region_loaded || currentFrame?.region_loaded || 'unknown'}</code>
+                {' · '}Pack status: <code className="font-mono text-[#172923]">{runnerState?.pack_status || currentFrame?.pack_status || 'synthetic'}</code>
                 {runnerState?.behavior_mode_effective && (
                   <>
-                    {' · '}Behavior: <code className="font-mono font-semibold text-[#0F0F0F]">{runnerState.behavior_mode_effective}</code>
-                    <span className="text-[#5C596B]"> ({runnerState.behavior_mode_source || 'scenario'})</span>
+                    {' · '}Behavior: <code className="font-mono font-semibold text-[#172923]">{runnerState.behavior_mode_effective}</code>
+                    <span className="text-[#4A6056]"> ({runnerState.behavior_mode_source || 'scenario'})</span>
                   </>
                 )}
               </span>
@@ -844,15 +849,15 @@ export const SimulateStage: React.FC = () => {
           <div className="bg-[#ECF7F3] border border-[#34D399]/30 rounded-2xl px-4 py-3 flex items-center gap-3 text-[#25866C] text-xs font-medium">
             <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0" />
             <span>
-              <strong className="text-[#0F0F0F]">Outbreak Extinguished:</strong> Zero active infectious or exposed cases remain at Day {displayDay}.
+              <strong className="text-[#172923]">Outbreak Extinguished:</strong> Zero active infectious or exposed cases remain at Day {displayDay}.
             </span>
           </div>
         )}
 
         {/* Preparing Population Banner */}
         {isPreparingState && (
-          <div className="bg-[#8A8BFE]/15 border border-[#8A8BFE]/30 rounded-2xl p-4 flex items-center gap-3 text-[#3D3E99] text-xs font-medium">
-            <Loader2 className="w-4 h-4 animate-spin text-[#8A8BFE]" />
+          <div className="bg-[#508675]/15 border border-[#508675]/30 rounded-2xl p-4 flex items-center gap-3 text-[#3D3E99] text-xs font-medium">
+            <Loader2 className="w-4 h-4 animate-spin text-[#508675]" />
             <span>{runnerState?.reason || 'Preparing population...'}</span>
           </div>
         )}
@@ -868,7 +873,7 @@ export const SimulateStage: React.FC = () => {
                 </h4>
                 <p className="text-xs text-[#1F1E26] font-mono break-words">{runnerState?.reason || hookError}</p>
                 {preflight?.remediation && (
-                  <p className="text-xs text-[#5C596B]">Remediation: {preflight.remediation}</p>
+                  <p className="text-xs text-[#4A6056]">Remediation: {preflight.remediation}</p>
                 )}
               </div>
             </div>
@@ -876,7 +881,7 @@ export const SimulateStage: React.FC = () => {
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   onClick={handleRetry}
-                  className="px-3.5 py-1.5 rounded-full bg-[#B7E56A] hover:bg-[#BEF54D] text-[#0F0F0F] text-xs font-semibold transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-[#B9DFA2] hover:bg-[#D0EF9F] text-[#172923] text-xs font-semibold transition-colors"
                 >
                   Retry
                 </button>
@@ -888,7 +893,7 @@ export const SimulateStage: React.FC = () => {
                 </button>
                 <button
                   onClick={handleStop}
-                  className="px-3.5 py-1.5 rounded-full bg-[#EFEFF6] hover:bg-[#E6E4F0] text-[#0F0F0F] border border-[#DCD8E8] text-xs font-medium transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-[#EAF0E9] hover:bg-[#E6E4F0] text-[#172923] border border-[#D4DFD7] text-xs font-medium transition-colors"
                 >
                   Stop
                 </button>
@@ -910,12 +915,12 @@ export const SimulateStage: React.FC = () => {
               <div className="flex items-baseline gap-3">
                 <span
                   className={`text-4xl font-light font-mono tabular-nums tracking-tight ${
-                    curREff === null ? 'text-[#A8A5B8]' : curREff > 1.0 ? 'text-[#F28B95]' : 'text-[#BEF54D]'
+                    curREff === null ? 'text-[#A8A5B8]' : curREff > 1.0 ? 'text-[#F28B95]' : 'text-[#D0EF9F]'
                   }`}
                 >
                   {curREff !== null ? curREff.toFixed(2) : '—'}
                 </span>
-                <span className="text-xs text-[#D0CDDB]/85">
+                <span className="text-xs text-[#C1D5C9]/85">
                   {curREff !== null ? (curREff > 1.0 ? 'Expanding wave' : 'Sub-threshold') : 'Awaiting interval'}
                 </span>
               </div>
@@ -939,10 +944,10 @@ export const SimulateStage: React.FC = () => {
           <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="surface-panel p-5 rounded-2xl flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] uppercase font-semibold text-[#5C596B] tracking-wider">Acute General Beds</span>
+                <span className="text-[11px] uppercase font-semibold text-[#4A6056] tracking-wider">Acute General Beds</span>
                 {hasCapacity && acuteOccupancyPct !== null && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${acuteOccupancyPct >= 85 ? 'bg-[#F28B95]/15 text-[#B83B47]' : 'bg-[#8A8BFE]/15 text-[#0F0F0F]'
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${acuteOccupancyPct >= 85 ? 'bg-[#F28B95]/15 text-[#B83B47]' : 'bg-[#508675]/15 text-[#172923]'
                       }`}
                   >
                     {acuteOccupancyPct}%
@@ -951,34 +956,34 @@ export const SimulateStage: React.FC = () => {
               </div>
               {hasCapacity && acuteCap !== null ? (
                 <>
-                  <div className="text-2xl font-light font-mono tabular-nums text-[#0F0F0F]">
+                  <div className="text-2xl font-light font-mono tabular-nums text-[#172923]">
                     <span className="font-semibold">{curAcuteBeds.toLocaleString()}</span>
-                    <span className="text-xs text-[#5C596B]"> / {acuteCap.toLocaleString()}</span>
+                    <span className="text-xs text-[#4A6056]"> / {acuteCap.toLocaleString()}</span>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="h-2 w-full bg-[#EFEFF6] rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-[#EAF0E9] rounded-full overflow-hidden">
                       <div
-                        className={`h-full rounded-full transition-all ${(acuteOccupancyPct ?? 0) >= 85 ? 'bg-[#D65C68]' : 'bg-[#8A8BFE]'
+                        className={`h-full rounded-full transition-all ${(acuteOccupancyPct ?? 0) >= 85 ? 'bg-[#D65C68]' : 'bg-[#508675]'
                           }`}
                         style={{ width: `${Math.min(100, acuteOccupancyPct ?? 0)}%` }}
                       />
                     </div>
-                    <p className="text-[11px] text-[#5C596B]">
+                    <p className="text-[11px] text-[#4A6056]">
                       {(acuteOccupancyPct ?? 0) >= 85 ? 'High hospital utilization' : 'Within pack capacity'}
                     </p>
                   </div>
                 </>
               ) : (
                 <div className="space-y-1">
-                  <div className="text-sm font-mono font-medium text-[#5C596B]">Capacity not provided</div>
-                  <p className="text-[11px] text-[#5C596B]">Region pack omits bed capacity</p>
+                  <div className="text-sm font-mono font-medium text-[#4A6056]">Capacity not provided</div>
+                  <p className="text-[11px] text-[#4A6056]">Region pack omits bed capacity</p>
                 </div>
               )}
             </div>
 
             <div className="surface-panel p-5 rounded-2xl flex flex-col justify-between space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] uppercase font-semibold text-[#5C596B] tracking-wider">ICU / Critical Care</span>
+                <span className="text-[11px] uppercase font-semibold text-[#4A6056] tracking-wider">ICU / Critical Care</span>
                 {hasCapacity && icuOccupancyPct !== null && (
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${isIcuBreached ? 'bg-[#F28B95]/15 text-[#B83B47]' : 'bg-[#34D399]/15 text-[#25866C]'
@@ -990,26 +995,26 @@ export const SimulateStage: React.FC = () => {
               </div>
               {hasCapacity && icuCap !== null ? (
                 <>
-                  <div className="text-2xl font-light font-mono tabular-nums text-[#0F0F0F]">
+                  <div className="text-2xl font-light font-mono tabular-nums text-[#172923]">
                     <span className="font-semibold">{curIcuBeds.toLocaleString()}</span>
-                    <span className="text-xs text-[#5C596B]"> / {icuCap.toLocaleString()}</span>
+                    <span className="text-xs text-[#4A6056]"> / {icuCap.toLocaleString()}</span>
                   </div>
                   <div className="space-y-1.5">
-                    <div className="h-2 w-full bg-[#EFEFF6] rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-[#EAF0E9] rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all ${isIcuBreached ? 'bg-[#D65C68]' : 'bg-[#25866C]'}`}
                         style={{ width: `${Math.min(100, icuOccupancyPct ?? 0)}%` }}
                       />
                     </div>
-                    <p className="text-[11px] text-[#5C596B]">
+                    <p className="text-[11px] text-[#4A6056]">
                       {isIcuBreached ? `CRITICAL BREACH (+${icuUnserved} unserved)` : 'Critical care headroom available'}
                     </p>
                   </div>
                 </>
               ) : (
                 <div className="space-y-1">
-                  <div className="text-sm font-mono font-medium text-[#5C596B]">Capacity not provided</div>
-                  <p className="text-[11px] text-[#5C596B]">Region pack omits ICU capacity</p>
+                  <div className="text-sm font-mono font-medium text-[#4A6056]">Capacity not provided</div>
+                  <p className="text-[11px] text-[#4A6056]">Region pack omits ICU capacity</p>
                 </div>
               )}
             </div>
@@ -1020,11 +1025,11 @@ export const SimulateStage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 surface-panel rounded-2xl p-6 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-2">
-                <Activity className="w-4 h-4 text-[#8A8BFE]" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#172923] flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[#508675]" />
                 Outbreak Trajectory Curves
               </span>
-              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EFEFF6] text-[#5C596B]">
+              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EAF0E9] text-[#4A6056]">
                 Day {displayDay} / {maxHorizon}
               </span>
             </div>
@@ -1032,7 +1037,7 @@ export const SimulateStage: React.FC = () => {
 
             {isCompleted && liveFrames.length > 0 && (
               <div className="pt-2 flex items-center gap-3">
-                <span className="font-mono text-xs text-[#777582] font-semibold">D0</span>
+                <span className="font-mono text-xs text-[#52675C] font-semibold">D0</span>
                 <input
                   type="range"
                   min={0}
@@ -1042,9 +1047,9 @@ export const SimulateStage: React.FC = () => {
                     setIsReplaying(false);
                     setReplayDay(Number(e.target.value));
                   }}
-                  className="flex-1 h-2 bg-[#EFEFF6] rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  className="flex-1 h-2 bg-[#EAF0E9] rounded-lg appearance-none cursor-pointer accent-blue-600"
                 />
-                <span className="font-mono text-xs text-[#777582] font-semibold">D{maxComputedDay}</span>
+                <span className="font-mono text-xs text-[#52675C] font-semibold">D{maxComputedDay}</span>
               </div>
             )}
           </div>
@@ -1052,9 +1057,9 @@ export const SimulateStage: React.FC = () => {
           {/* Sampled Agents Node Field */}
           <div className="surface-panel rounded-2xl p-5 space-y-3 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between pb-2.5 border-b border-[#D0CDDB]/60">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-[#8A8BFE]" />
+              <div className="flex items-center justify-between pb-2.5 border-b border-[#C1D5C9]/60">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#172923] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#508675]" />
                   Sampled Agents (n={sampledAgents.length})
                 </span>
               </div>
@@ -1074,11 +1079,11 @@ export const SimulateStage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 surface-panel rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-2">
-                <Layers className="w-3.5 h-3.5 text-[#8A8BFE]" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#172923] flex items-center gap-2">
+                <Layers className="w-3.5 h-3.5 text-[#508675]" />
                 Area Telemetry (Day {displayDay})
               </h3>
-              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EFEFF6] text-[#5C596B]">
+              <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#EAF0E9] text-[#4A6056]">
                 {Object.keys(areaMetrics).length} Areas
               </span>
             </div>
@@ -1091,23 +1096,23 @@ export const SimulateStage: React.FC = () => {
                     key={aid}
                     onClick={() => setSelectedAreaId(isSelected ? null : aid)}
                     className={`p-3 rounded-xl border text-left transition-all ${isSelected
-                      ? 'border-[#0F0F0F] bg-[#BEF54D]/25 shadow-xs'
-                      : 'border-[#E2DFEC] bg-[#EFEFF6] hover:bg-[#EFEFF6] hover:border-[#D0CDDB]'
+                      ? 'border-[#172923] bg-[#D0EF9F]/25 shadow-xs'
+                      : 'border-[#D4DFD7] bg-[#EAF0E9] hover:bg-[#EAF0E9] hover:border-[#C1D5C9]'
                       }`}
                   >
                     <div className="flex justify-between items-center gap-1 mb-1">
-                      <span className="font-semibold text-xs text-[#0F0F0F] truncate" title={areaLabel !== aid ? `${areaLabel} (${aid})` : aid}>
+                      <span className="font-semibold text-xs text-[#172923] truncate" title={areaLabel !== aid ? `${areaLabel} (${aid})` : aid}>
                         {areaLabel}
                       </span>
-                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-full bg-[#8A8BFE]/15 text-[#0F0F0F] shrink-0">
+                      <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-full bg-[#508675]/15 text-[#172923] shrink-0">
                         {(met.prevalence_rate * 100).toFixed(1)}%
                       </span>
                     </div>
                     {areaLabel !== aid && (
-                      <div className="text-[10px] font-mono text-[#5C596B] truncate mb-0.5">{aid}</div>
+                      <div className="text-[10px] font-mono text-[#4A6056] truncate mb-0.5">{aid}</div>
                     )}
-                    <div className="text-sm font-semibold font-mono tabular-nums text-[#0F0F0F]">{met.active_infections} active</div>
-                    <div className="text-[10px] font-mono text-[#5C596B] mt-0.5">
+                    <div className="text-sm font-semibold font-mono tabular-nums text-[#172923]">{met.active_infections} active</div>
+                    <div className="text-[10px] font-mono text-[#4A6056] mt-0.5">
                       +{met.new_infections_today} new · {Math.round(met.mean_compliance * 100)}% comp
                     </div>
                   </button>
@@ -1117,9 +1122,9 @@ export const SimulateStage: React.FC = () => {
           </div>
 
           <div className="surface-panel rounded-2xl p-6 space-y-3 flex flex-col">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#E2DFEC]">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#0F0F0F] flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-[#8A8BFE]" />
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#D4DFD7]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#172923] flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[#508675]" />
                 Event Feed
               </span>
               <div className="flex items-center gap-2">
@@ -1127,7 +1132,7 @@ export const SimulateStage: React.FC = () => {
                   aria-label="Filter event severity"
                   value={eventSeverityFilter}
                   onChange={(e) => setEventSeverityFilter(e.target.value as any)}
-                  className="text-[10px] bg-transparent border border-[#E2DFEC] rounded-full px-2 py-0.5 text-[#0F0F0F]"
+                  className="text-[10px] bg-transparent border border-[#D4DFD7] rounded-full px-2 py-0.5 text-[#172923]"
                 >
                   <option value="all">All</option>
                   <option value="critical">Critical</option>
@@ -1135,7 +1140,7 @@ export const SimulateStage: React.FC = () => {
                   <option value="info">Info</option>
                 </select>
                 {activeJobId && (
-                  <button onClick={() => navigate(`/agents?jobId=${activeJobId}`)} className="text-[10px] text-[#0F0F0F] bg-[#BEF54D] px-2 py-0.5 rounded-full font-semibold hover:bg-[#AEEC35]">
+                  <button onClick={() => navigate(`/agents?jobId=${activeJobId}`)} className="text-[10px] text-[#172923] bg-[#D0EF9F] px-2 py-0.5 rounded-full font-semibold hover:bg-[#BCE486]">
                     Agents
                   </button>
                 )}
@@ -1143,20 +1148,20 @@ export const SimulateStage: React.FC = () => {
             </div>
             <div className="flex-1 max-h-64 overflow-y-auto space-y-2.5 pr-1 text-xs">
               {narrativeFeed.length === 0 ? (
-                <div className="text-[11px] text-[#5C596B] italic py-4 text-center">No events matching filter</div>
+                <div className="text-[11px] text-[#4A6056] italic py-4 text-center">No events matching filter</div>
               ) : (
                 narrativeFeed.map((ev, idx) => (
-                  <div key={`${ev.day}-${idx}`} className="p-3 rounded-xl border border-[#DCD8E8] bg-[#F8F7FC] text-[11px] space-y-1">
-                    <div className="flex justify-between items-center font-mono text-[10px] text-[#5C596B]">
+                  <div key={`${ev.day}-${idx}`} className="p-3 rounded-xl border border-[#D4DFD7] bg-[#F7FAF7] text-[11px] space-y-1">
+                    <div className="flex justify-between items-center font-mono text-[10px] text-[#4A6056]">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8A8BFE]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#508675]" />
                         Day {ev.day}
                       </span>
-                      <span className="uppercase font-semibold px-1.5 py-0.2 rounded bg-white/95 border border-[#E2DFEC] text-[#0F0F0F]">
+                      <span className="uppercase font-semibold px-1.5 py-0.2 rounded bg-white/95 border border-[#D4DFD7] text-[#172923]">
                         {ev.severity}
                       </span>
                     </div>
-                    <p className="font-medium text-[#0F0F0F]">{ev.message}</p>
+                    <p className="font-medium text-[#172923]">{ev.message}</p>
                   </div>
                 ))
               )}
@@ -1168,13 +1173,13 @@ export const SimulateStage: React.FC = () => {
       {/* Launch Modal (D1: One Flow + Preflight + Limits) */}
       {launchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-lg bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl text-[#0F0F0F] space-y-4">
-            <div className="flex justify-between items-center pb-3 border-b border-[#E2DFEC]">
+          <div className="control-dialog w-full max-w-lg bg-white/95 border border-[#D4DFD7] rounded-2xl p-6 shadow-2xl text-[#172923] space-y-4">
+            <div className="flex justify-between items-center pb-3 border-b border-[#D4DFD7]">
               <h3 className="text-base font-bold flex items-center gap-2">
-                <Play className="w-4 h-4 text-[#8A8BFE] fill-blue-600" />
+                <Play className="w-4 h-4 text-[#508675] fill-blue-600" />
                 Run Simulation
               </h3>
-              <button onClick={() => setLaunchModalOpen(false)} className="text-[#777582] hover:text-[#1F1E26]">
+              <button onClick={() => setLaunchModalOpen(false)} className="text-[#52675C] hover:text-[#1F1E26]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1182,14 +1187,14 @@ export const SimulateStage: React.FC = () => {
             <form onSubmit={handleLaunchSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Region</label>
-                  <select value={formRegion} onChange={(e) => setFormRegion(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
+                  <label className="block text-[#4A6056] font-semibold mb-1">Region</label>
+                  <select value={formRegion} onChange={(e) => setFormRegion(e.target.value)} className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2">
                     {regions?.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Disease Pathogen</label>
-                  <select value={formDisease} onChange={(e) => setFormDisease(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
+                  <label className="block text-[#4A6056] font-semibold mb-1">Disease Pathogen</label>
+                  <select value={formDisease} onChange={(e) => setFormDisease(e.target.value)} className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2">
                     {diseases?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </div>
@@ -1197,17 +1202,17 @@ export const SimulateStage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Scenario</label>
-                  <select value={formScenario} onChange={(e) => setFormScenario(e.target.value)} className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2">
+                  <label className="block text-[#4A6056] font-semibold mb-1">Scenario</label>
+                  <select value={formScenario} onChange={(e) => setFormScenario(e.target.value)} className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2">
                     {scenarios?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Behavior Mode</label>
+                  <label className="block text-[#4A6056] font-semibold mb-1">Behavior Mode</label>
                   <select
                     value={formBehaviorMode}
                     onChange={(e) => handleBehaviorModeChange(e.target.value as any)}
-                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2"
+                    className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2"
                   >
                     <option value="decision_model">Gemini Decision 1 (LLM Probabilities)</option>
                     <option value="full_agent">Full Agent Reasoning (LLM Deliberation)</option>
@@ -1221,12 +1226,12 @@ export const SimulateStage: React.FC = () => {
               {/* Preflight Status Line */}
               <div
                 className={`p-3 rounded-xl border text-[11px] flex items-center justify-between gap-2 ${preflightLoading
-                  ? 'bg-[#F8F7FC] border-[#E2DFEC] text-[#5C596B]'
+                  ? 'bg-[#F7FAF7] border-[#D4DFD7] text-[#4A6056]'
                   : preflightFallbackWarning
-                    ? 'bg-[#EFEFF6] border-[#DCD8E8] text-[#9E6A12]'
+                    ? 'bg-[#EAF0E9] border-[#D4DFD7] text-[#9E6A12]'
                     : preflight?.ok
-                      ? 'bg-[#EFEFF6] border-[#DCD8E8] text-[#1E7A60]'
-                      : 'bg-[#EFEFF6] border-[#DCD8E8] text-[#C24150]'
+                      ? 'bg-[#EAF0E9] border-[#D4DFD7] text-[#1E7A60]'
+                      : 'bg-[#EAF0E9] border-[#D4DFD7] text-[#C24150]'
                   }`}
               >
                 <div className="flex items-start gap-2">
@@ -1258,7 +1263,7 @@ export const SimulateStage: React.FC = () => {
                         runPreflightCheck(formBehaviorMode, true);
                       }
                     }}
-                    className="px-2.5 py-1 rounded bg-white/95 border border-[#DCD8E8] text-[#1F1E26] font-semibold hover:bg-[#EFEFF6] shrink-0"
+                    className="px-2.5 py-1 rounded bg-white/95 border border-[#D4DFD7] text-[#1F1E26] font-semibold hover:bg-[#EAF0E9] shrink-0"
                   >
                     {preflightFallbackWarning ? 'Retry LLM' : 'Re-check'}
                   </button>
@@ -1267,7 +1272,7 @@ export const SimulateStage: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Population</label>
+                  <label className="block text-[#4A6056] font-semibold mb-1">Population</label>
                   <input
                     type="number"
                     min={limits?.min_agents ?? 100}
@@ -1275,22 +1280,22 @@ export const SimulateStage: React.FC = () => {
                     step={1000}
                     value={formAgents}
                     onChange={(e) => setFormAgents(Number(e.target.value))}
-                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono"
+                    className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Horizon (Days)</label>
+                  <label className="block text-[#4A6056] font-semibold mb-1">Horizon (Days)</label>
                   <input
                     type="number"
                     min={limits?.min_horizon ?? 1}
                     max={limits?.max_horizon ?? 365}
                     value={formHorizon}
                     onChange={(e) => setFormHorizon(Number(e.target.value))}
-                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono"
+                    className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2 font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5C596B] font-semibold mb-1">Deep LLM Agents</label>
+                  <label className="block text-[#4A6056] font-semibold mb-1">Deep LLM Agents</label>
                   <input
                     type="number"
                     min={0}
@@ -1298,27 +1303,27 @@ export const SimulateStage: React.FC = () => {
                     value={formDeepAgents}
                     onChange={(e) => setFormDeepAgents(Number(e.target.value))}
                     disabled={formBehaviorMode === 'rule' || formBehaviorMode === 'none'}
-                    className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2 font-mono disabled:opacity-50"
+                    className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2 font-mono disabled:opacity-50"
                   />
                 </div>
               </div>
 
               {resourceEstimate && (
-                <div className="p-3 bg-[#F8F7FC] border border-[#E2DFEC] rounded-xl text-[11px] grid grid-cols-3 gap-2 font-mono">
-                  <div><span className="text-[#5C596B] block">Memory</span>{resourceEstimate.estimated_memory_mb} MB</div>
-                  <div><span className="text-[#5C596B] block">Est. Time</span>{resourceEstimate.estimated_wallclock_seconds}s</div>
-                  <div><span className="text-[#5C596B] block">Est. Cost</span>${(resourceEstimate.estimated_cost_usd || 0).toFixed(4)}</div>
+                <div className="p-3 bg-[#F7FAF7] border border-[#D4DFD7] rounded-xl text-[11px] grid grid-cols-3 gap-2 font-mono">
+                  <div><span className="text-[#4A6056] block">Memory</span>{resourceEstimate.estimated_memory_mb} MB</div>
+                  <div><span className="text-[#4A6056] block">Est. Time</span>{resourceEstimate.estimated_wallclock_seconds}s</div>
+                  <div><span className="text-[#4A6056] block">Est. Cost</span>${(resourceEstimate.estimated_cost_usd || 0).toFixed(4)}</div>
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-[#E2DFEC]">
-                <button type="button" onClick={() => setLaunchModalOpen(false)} className="px-4 py-2 rounded-lg border border-[#E2DFEC] text-[#5C596B]">
+              <div className="flex justify-end gap-3 pt-3 border-t border-[#D4DFD7]">
+                <button type="button" onClick={() => setLaunchModalOpen(false)} className="px-4 py-2 rounded-lg border border-[#D4DFD7] text-[#4A6056]">
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isLaunching || preflightLoading || !preflightPasses}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-[#0F0F0F] font-semibold flex items-center gap-2"
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-[#172923] font-semibold flex items-center gap-2"
                 >
                   {isLaunching ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
                   <span>{isLaunching ? 'Starting...' : 'Run simulation'}</span>
@@ -1332,12 +1337,12 @@ export const SimulateStage: React.FC = () => {
       {/* Intervene Modal */}
       {interveneModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl space-y-4">
+          <div className="control-dialog w-full max-w-md bg-white/95 border border-[#D4DFD7] rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-semibold">Inject Intervention (Day {displayDay})</h3>
               <button onClick={() => setInterveneModalOpen(false)}><X className="w-4 h-4" /></button>
             </div>
-            <select id="interventionSelect" className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2.5 text-xs">
+            <select id="interventionSelect" className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2.5 text-xs">
               <option value="transit">Emergency Transit Circuit Breaker (-65% travel)</option>
               <option value="mask">Mandatory Indoor Mask Promotion</option>
               <option value="icu">Regional ICU Surge Allocation</option>
@@ -1356,7 +1361,7 @@ export const SimulateStage: React.FC = () => {
                     stringency: 0.7,
                   });
                 }}
-                className="px-4 py-2 rounded-lg bg-[#EFEFF6]0 text-[#0F0F0F] text-xs font-semibold"
+                className="px-4 py-2 rounded-lg bg-[#EAF0E9]0 text-[#172923] text-xs font-semibold"
               >
                 Inject
               </button>
@@ -1368,7 +1373,7 @@ export const SimulateStage: React.FC = () => {
       {/* Branch Modal */}
       {branchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white/95 border border-[#E2DFEC] rounded-2xl p-6 shadow-2xl space-y-4">
+          <div className="control-dialog w-full max-w-md bg-white/95 border border-[#D4DFD7] rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-semibold">Branch from Day {displayDay}</h3>
               <button onClick={() => setBranchModalOpen(false)}><X className="w-4 h-4" /></button>
@@ -1377,11 +1382,11 @@ export const SimulateStage: React.FC = () => {
               type="text"
               value={branchName}
               onChange={(e) => setBranchName(e.target.value)}
-              className="w-full bg-[#F8F7FC] border border-[#DCD8E8] rounded-lg p-2.5 text-xs"
+              className="w-full bg-[#F7FAF7] border border-[#D4DFD7] rounded-lg p-2.5 text-xs"
             />
             <div className="flex justify-end gap-3">
               <button onClick={() => setBranchModalOpen(false)} className="px-4 py-2 rounded-lg border text-xs">Cancel</button>
-              <button onClick={handleCreateBranch} className="px-4 py-2 rounded-lg bg-blue-600 text-[#0F0F0F] text-xs font-semibold">
+              <button onClick={handleCreateBranch} className="px-4 py-2 rounded-lg bg-blue-600 text-[#172923] text-xs font-semibold">
                 Fork Run
               </button>
             </div>

@@ -38,13 +38,11 @@ export const Settings: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[#E2DFEC]">
+    <div className="workspace-page max-w-6xl mx-auto px-4 sm:px-4 sm:px-6 py-6 space-y-6">
+      <div className="workspace-page-heading rounded-xl flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-light text-[#0F0F0F] tracking-tight">
-            System <span className="font-semibold">Infrastructure & Backends</span>
-          </h1>
-          <p className="text-xs text-[#5C596B] mt-1">
+          <h1>System & backends</h1>
+          <p className="text-xs text-[#4A6056] mt-1">
             Simulation compute engines, persistent queues, and LLM reasoning integrations.
           </p>
         </div>
@@ -52,16 +50,16 @@ export const Settings: React.FC = () => {
           <button
             onClick={handleTestLlm}
             disabled={llmTestLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#BEF54D] hover:bg-[#AEEC35] text-xs font-semibold text-[#0F0F0F] transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#D0EF9F] hover:bg-[#BCE486] text-xs font-semibold text-[#172923] transition-colors disabled:opacity-60"
           >
             {llmTestLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
             Test LLM connection
           </button>
           <button
             onClick={handleRefresh}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#E2DFEC] bg-white/95 text-xs font-medium text-[#0F0F0F] hover:bg-[#EFEFF6] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#D4DFD7] bg-white/95 text-xs font-medium text-[#172923] hover:bg-[#EAF0E9] transition-colors"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-[#5C596B]" /> Refresh Status
+            <RefreshCw className="w-3.5 h-3.5 text-[#4A6056]" /> Refresh Status
           </button>
         </div>
       </div>
@@ -69,7 +67,7 @@ export const Settings: React.FC = () => {
       {llmTestResult && (
         <div
           className={`p-4 rounded-xl border text-xs flex items-start justify-between gap-3 ${
-            llmTestResult.ok ? 'bg-[#EFEFF6] border-[#DCD8E8] text-[#1E7A60]' : 'bg-[#EFEFF6] border-[#DCD8E8] text-[#C24150]'
+            llmTestResult.ok ? 'bg-[#EAF0E9] border-[#D4DFD7] text-[#1E7A60]' : 'bg-[#EAF0E9] border-[#D4DFD7] text-[#C24150]'
           }`}
         >
           <div>
@@ -89,10 +87,10 @@ export const Settings: React.FC = () => {
       {/* Dark Gradient System Readiness Hero */}
       <DarkMetricPanel
         eyebrow="Operational Health & Runtime"
-        title={`EpiSwarm API Service: ${health?.status.toUpperCase() || 'OK'}`}
+        title={`EpiSwarm API Service: ${health?.status.toUpperCase() || 'Unavailable'}`}
         subtitle={`Service: ${health?.service || 'episwarm'} · Version: ${health?.version || 'v2'}`}
-        badge={health?.status ? health.status.toUpperCase() : 'ONLINE'}
-        badgeTone="lime"
+        badge={health?.status ? health.status.toUpperCase() : 'Unavailable'}
+        badgeTone={health?.status === 'ok' ? 'lime' : 'neutral'}
       >
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
           <FeaturedMetric
@@ -118,33 +116,33 @@ export const Settings: React.FC = () => {
 
       {/* Backend Engines Inventory */}
       <div className="surface-panel rounded-2xl overflow-hidden">
-        <div className="p-5 border-b border-[#E2DFEC] flex items-center justify-between">
-          <h3 className="font-bold text-[#0F0F0F] text-sm flex items-center gap-2">
-            <Cpu className="w-4 h-4 text-[#8A8BFE]" />
+        <div className="p-5 border-b border-[#D4DFD7] flex items-center justify-between">
+          <h3 className="font-bold text-[#172923] text-sm flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-[#508675]" />
             Registered Simulation & AI Reasoning Backends
           </h3>
-          <span className="text-xs text-[#5C596B]">Credentials masked per security guidelines</span>
+          <span className="text-xs text-[#4A6056]">Credentials masked per security guidelines</span>
         </div>
 
-        <div className="divide-y divide-[#ECEAF3]">
+        <div className="divide-y divide-[#E5EDE6]">
           {isLoading ? (
-            <div className="p-8 text-center text-[#777582]">Inspecting backend status...</div>
+            <div className="p-8 text-center text-[#52675C]">Inspecting backend status...</div>
           ) : backends?.backends.map((b) => (
-            <div key={b.name} className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F8F7FC]">
+            <div key={b.name} className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#F7FAF7]">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-[#0F0F0F] text-sm">{b.name}</span>
+                  <span className="font-bold text-[#172923] text-sm">{b.name}</span>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    b.status === 'available' ? 'bg-[#E6E4F0] text-[#1E7A60]' : (b.configured ? 'bg-[#8A8BFE]/20 text-[#4344B5]' : 'bg-[#EFEFF6] text-[#5C596B]')
+                    b.status === 'available' ? 'bg-[#E6E4F0] text-[#1E7A60]' : (b.configured ? 'bg-[#508675]/20 text-[#265A49]' : 'bg-[#EAF0E9] text-[#4A6056]')
                   }`}>
                     {b.status.toUpperCase()}
                   </span>
                 </div>
-                <div className="text-xs text-[#5C596B]">
+                <div className="text-xs text-[#4A6056]">
                   {b.details?.provider || 'Native Subsystem'} {b.active_model && `· Model: ${b.active_model}`}
                 </div>
                 {b.details?.reason && (
-                  <div className="text-[11px] text-[#9E6A12] bg-[#EFEFF6] border border-[#DCD8E8] rounded px-2 py-1 mt-1">
+                  <div className="text-[11px] text-[#9E6A12] bg-[#EAF0E9] border border-[#D4DFD7] rounded px-2 py-1 mt-1">
                     {b.details.reason}
                   </div>
                 )}
@@ -156,7 +154,7 @@ export const Settings: React.FC = () => {
                     <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Configured
                   </span>
                 ) : (
-                  <span className="text-[#777582] flex items-center gap-1">
+                  <span className="text-[#52675C] flex items-center gap-1">
                     <XCircle className="w-4 h-4 text-slate-300" /> Not Provided
                   </span>
                 )}

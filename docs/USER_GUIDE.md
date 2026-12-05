@@ -39,11 +39,34 @@ This prints a status table showing latency and connection health without ever re
 
 ## 2. Launching EpiSwarm Studio Web Dashboard
 
-Launch the interactive web studio (FastAPI + React SPA) in PowerShell:
+From the EpiSwarm repository root, use Python 3.11 or newer and Node.js 22 or newer. Install both dependency sets on the first run or after updating the dependency files.
+
 ```powershell
-python -m uvicorn episwarm.api.main:app --host 127.0.0.1 --port 8000
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+npm.cmd --prefix web ci
 ```
-Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+### Run the built app with one server
+
+```powershell
+npm.cmd --prefix web run build
+.\.venv\Scripts\python.exe -m uvicorn episwarm.api.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [EpiSwarm Studio](http://127.0.0.1:8000/case-file). FastAPI serves both the API and the built frontend. Build the frontend again after UI edits. If port 8000 is occupied, use another port such as 8147 and open the matching URL.
+
+### Run with frontend hot reload
+
+Keep the FastAPI command running in one terminal. In a second terminal at the repository root, run:
+
+```powershell
+npm.cmd --prefix web run dev -- --host 127.0.0.1 --strictPort
+```
+
+Open [the Vite development app](http://127.0.0.1:3000). Vite forwards API and WebSocket requests to port 8000. Use [API health](http://127.0.0.1:8000/api/v1/health) to check the backend separately.
+
+For a first smoke test, open **Simulate**, choose **New Run**, select a small synthetic region and **Rule-based (no LLM)** behaviour, then launch. Rule mode works without API keys. Press Ctrl+C in each running terminal to stop the app.
 
 ---
 

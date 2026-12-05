@@ -14,8 +14,8 @@ function stateColor(state: string): string {
   if (state.startsWith('I')) return '#D65C68';
   if (state === 'E') return '#D69A35';
   if (state === 'R') return '#25866C';
-  if (state === 'D') return '#0F0F0F';
-  return '#8A8BFE';
+  if (state === 'D') return '#172923';
+  return '#508675';
 }
 
 export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
@@ -87,8 +87,8 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
 
     // Soft lavender-to-white scientific backdrop
     const grad = ctx.createLinearGradient(0, 0, layout.width, layout.height);
-    grad.addColorStop(0, '#F8F7FC');
-    grad.addColorStop(1, '#EFEFF6');
+    grad.addColorStop(0, '#F7FAF7');
+    grad.addColorStop(1, '#EAF0E9');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, layout.width, layout.height);
 
@@ -147,7 +147,7 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
       <div className="h-56 bg-[#12131B] rounded-2xl p-4 border border-white/10 flex flex-col justify-center items-center text-center">
         <p className="text-xs text-white font-semibold mb-2">Reduced Motion Active</p>
         <div className="flex flex-wrap justify-center gap-3 text-xs font-mono">
-          <span className="text-[#8A8BFE]">S: {counts.s}</span>
+          <span className="text-[#508675]">S: {counts.s}</span>
           <span className="text-[#D69A35]">E: {counts.e}</span>
           <span className="text-[#D65C68]">I: {counts.i}</span>
           <span className="text-[#25866C]">R: {counts.r}</span>
@@ -159,9 +159,9 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="h-56 rounded-2xl relative overflow-hidden border border-[#DCD8E8] bg-[#F8F7FC]">
+      <div className="h-56 rounded-2xl relative overflow-hidden border border-[#D4DFD7] bg-[#F7FAF7]">
         {agents.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-[#777582] font-mono">
+          <div className="h-full flex items-center justify-center text-xs text-[#52675C] font-mono">
             Awaiting sampled agents…
           </div>
         ) : (
@@ -187,7 +187,7 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
             <span className="font-semibold">#{hovered.agent.id}</span> ·{' '}
             {areaNameMap?.get(hovered.agent.home_area) || hovered.agent.home_area} &rarr;{' '}
             {areaNameMap?.get(hovered.agent.work_area) || hovered.agent.work_area}{' '}
-            <span className="px-1.5 py-0.2 rounded-full bg-[#BEF54D] text-[#0F0F0F] font-semibold">
+            <span className="px-1.5 py-0.2 rounded-full bg-[#D0EF9F] text-[#172923] font-semibold">
               {hovered.agent.state}
             </span>
           </div>
@@ -197,8 +197,8 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
       {/* Live Compartment Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFEFF8] text-[#0F0F0F] border border-[#D8D5EB]">
-            <span className="w-2 h-2 rounded-full bg-[#8A8BFE]" />S {counts.s}
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E9F2EC] text-[#172923] border border-[#D8D5EB]">
+            <span className="w-2 h-2 rounded-full bg-[#508675]" />S {counts.s}
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFF6E5] text-[#9E6A12] border border-[#F2D59B]">
             <span className="w-2 h-2 rounded-full bg-[#D69A35]" />E {counts.e}
@@ -209,11 +209,11 @@ export const SampledAgentsCanvas: React.FC<SampledAgentsCanvasProps> = ({
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ECF7F3] text-[#1E7A60] border border-[#BEE3D8]">
             <span className="w-2 h-2 rounded-full bg-[#25866C]" />R {counts.r}
           </span>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFEFF6] text-[#0F0F0F] border border-[#DCD8E8]">
-            <span className="w-2 h-2 rounded-full bg-[#0F0F0F]" />D {counts.d}
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF0E9] text-[#172923] border border-[#D4DFD7]">
+            <span className="w-2 h-2 rounded-full bg-[#172923]" />D {counts.d}
           </span>
         </div>
-        <span className="text-[#5C596B]">Click node to inspect</span>
+        <span className="text-[#4A6056]">Click node to inspect</span>
       </div>
     </div>
   );
