@@ -4,11 +4,58 @@ meta:
   data_year: 2020
   data_level: L2
   area_levels:
-  - borough
+    - borough
   contact_country: GBR
   units:
     distance: km
     area: km2
     currency: GBP
-  notes: Verified empirical reference pack for Greater London built strictly from
-    checksummed downloads.
+  notes: >-
+    Greater London 33-borough reference pack reconstructed from checksummed ONS,
+    NOMIS, UKHSA, OxCGRT, and LSHTM CoMix sources. Missing empirical tables
+    (NHS hospital capacity, venues, comorbidity) are explicitly marked MISSING
+    and never fabricated.
+  dataset_provenance:
+    areas:
+      file: areas.csv
+      status: SOURCED
+      notes: ONS Mid-2020 Population Estimates + ONS LAD Dec 2020 UK BFC centroids & area_km2; households derived (pop / 2.45).
+    age_structure:
+      file: age_structure.csv
+      status: SOURCED
+      notes: ONS Mid-2020 MYE2 across 4 bands (0-4, 5-17, 18-64, 65+); sex='all' (unstratified).
+    commute_od:
+      file: commute_od.csv
+      status: SOURCED_WITH_PROXY
+      notes: >-
+        NOMIS Census 2011 WU03UK (32 London merged LADs, directly resolving E09000013 Hammersmith and Fulham).
+        E41000324 (Westminster,City of London) disaggregated by Mid-2020 resident population share (status=derived).
+    contacts:
+      file: contacts.csv
+      status: SOURCED_AGGREGATE_ASSUMED_SPLIT
+      notes: >-
+        LSHTM CoMix Period 1 (Lockdown 1) aggregate matrix (layer=all).
+        Engine setting-specific layer decomposition (0.35/0.25/0.25/0.15) is ASSUMED.
+    observed_cases:
+      file: observed_cases.csv
+      status: SOURCED
+      notes: UKHSA Data Dashboard API London daily positives, deaths, admissions (153/337), occupied_beds (153/337).
+    positives_by_borough:
+      file: positives_by_borough.csv
+      status: SOURCED
+      notes: UKHSA Data Dashboard API 32 areas (E09000001+E09000012 merged as cases_hackney_city).
+    policy_timeline:
+      file: policy_timeline.csv
+      status: SOURCED
+      notes: OxCGRT Subnational Policy Dataset (region-wide ALL).
+    healthcare_capacity:
+      status: MISSING
+      notes: >-
+        NHS England KH03 (Q4 2019-20 G&A beds) and MSitRep (Feb 2020 Adult Critical Care beds)
+        are not yet present in evidence/raw/; capacity.csv/resources.csv omitted rather than fabricated.
+    venues:
+      status: MISSING
+      notes: No empirical school/workplace/venue directory; engine falls back to synthetic default venues.
+    comorbidity:
+      status: MISSING
+      notes: No borough-level comorbidity/risk-factor table; population risk_factor_bits=0.

@@ -40,7 +40,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const unmountedRef = useRef<boolean>(false);
+  const currentRun = useRef<string | null>(null);
 
   const updateState = useCallback((next: RunnerStatePayload) => {
     stateRef.current = next;
@@ -56,7 +56,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     if (!runId) return;
     try {
       const s = await api.getRunState(runId);
-      if (!unmountedRef.current) {
+      if (currentRun.current === runId && s.job_id === runId) {
         updateState(s);
       }
     } catch {
@@ -65,7 +65,8 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
   }, [runId, updateState]);
 
   useEffect(() => {
-    unmountedRef.current = false;
+    let inactive = false;
+    currentRun.current = runId;
     setState(null);
     stateRef.current = null;
     setFrames([]);
@@ -96,23 +97,24 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     };
 
     const startPollingFallback = (isDelayedWatchdog = false) => {
-      if (pollTimerRef.current || unmountedRef.current) return;
+      if (pollTimerRef.current || inactive) return;
       if (isDelayedWatchdog) {
         setDelayedPolling(true);
       }
       setConnection('polling');
       pollTimerRef.current = setInterval(async () => {
-        if (unmountedRef.current || !runId) return;
+        if (inactive || !runId) return;
         try {
           const [st, newFrames] = await Promise.all([
             api.getRunState(runId),
             api.getLiveFrames(runId, Math.max(0, lastDayRef.current + 1)),
           ]);
-          if (unmountedRef.current) return;
+          if (inactive) return;
+          if (st.job_id !== runId) return;
           updateState(st);
           if (newFrames.length > 0) {
             setFrames((prev) => {
-              const merged = mergeFrames(prev, newFrames);
+              const merged = mergeFrames(prev, newFrames.filter(frame => frame.job_id === runId));
               lastDayRef.current = merged[merged.length - 1]?.day ?? lastDayRef.current;
               return merged;
             });
@@ -127,7 +129,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     };
 
     const connectWs = () => {
-      if (unmountedRef.current || !runId) return;
+      if (inactive || !runId) return;
       if (stateRef.current && TERMINAL_STATES.has(stateRef.current.state)) {
         setConnection('closed');
         return;
@@ -142,7 +144,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
       wsRef.current = ws;
 
       ws.onopen = () => {
-        if (unmountedRef.current) {
+        if (inactive) {
           ws.close();
           return;
         }
@@ -157,14 +159,14 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
           clearTimeout(watchdogTimerRef.current);
         }
         watchdogTimerRef.current = setTimeout(() => {
-          if (unmountedRef.current) return;
+          if (inactive) return;
           if (stateRef.current && TERMINAL_STATES.has(stateRef.current.state)) return;
           startPollingFallback(true);
         }, 5000);
       };
 
       ws.onmessage = (event) => {
-        if (unmountedRef.current) return;
+        if (inactive) return;
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'ping') {
@@ -172,7 +174,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
               ws.send(JSON.stringify({ type: 'pong' }));
             }
           } else if (msg.type === 'state') {
-            updateState(msg as RunnerStatePayload);
+            if (msg.job_id === runId) updateState(msg as RunnerStatePayload);
           } else if (msg.type === 'history' && Array.isArray(msg.frames)) {
             if (watchdogTimerRef.current) {
               clearTimeout(watchdogTimerRef.current);
@@ -180,7 +182,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
             }
             setDelayedPolling(false);
             setFrames((prev) => {
-              const merged = mergeFrames(prev, msg.frames as LiveDayFrame[]);
+              const merged = mergeFrames(prev, (msg.frames as LiveDayFrame[]).filter(frame => frame.job_id === runId));
               if (merged.length > 0) {
                 lastDayRef.current = merged[merged.length - 1].day;
               }
@@ -193,6 +195,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
             }
             setDelayedPolling(false);
             const fr = msg.frame as LiveDayFrame;
+            if (fr.job_id !== runId) return;
             setFrames((prev) => {
               const merged = mergeFrames(prev, [fr]);
               lastDayRef.current = merged[merged.length - 1]?.day ?? fr.day;
@@ -214,7 +217,7 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
       };
 
       ws.onclose = () => {
-        if (unmountedRef.current) return;
+        if (inactive) return;
         // Disconnect NEVER changes the server's run state
         if (stateRef.current && TERMINAL_STATES.has(stateRef.current.state)) {
           setConnection('closed');
@@ -240,9 +243,9 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     api
       .getLiveFrames(runId, 0)
       .then((initialFrames) => {
-        if (unmountedRef.current || !Array.isArray(initialFrames) || initialFrames.length === 0) return;
+        if (inactive || !Array.isArray(initialFrames) || initialFrames.length === 0) return;
         setFrames((prev) => {
-          const merged = mergeFrames(prev, initialFrames);
+          const merged = mergeFrames(prev, initialFrames.filter(frame => frame.job_id === runId));
           if (merged.length > 0) {
             lastDayRef.current = merged[merged.length - 1].day;
           }
@@ -255,7 +258,8 @@ export function useLiveRun(runId: string | null): UseLiveRunResult {
     connectWs();
 
     return () => {
-      unmountedRef.current = true;
+      inactive = true;
+      currentRun.current = null;
       clearTimers();
       if (wsRef.current) {
         wsRef.current.close();

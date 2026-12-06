@@ -1,16 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { Outlet, useSearchParams } from 'react-router-dom';
+import { Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { TopBar } from './TopBar';
 import { CommandPalette } from './CommandPalette';
 import { TrustDrawer } from './TrustDrawer';
 import { useTrustStatus } from '../hooks/useTrustStatus';
+import { RunProvider, useRunContext } from '../context/RunContext';
+import { TransitionVariant, WorkspaceAtmosphere, WorkspaceTone } from './ui/WorkspaceAtmosphere';
 
-export const Layout: React.FC = () => {
+function getWorkspaceTone(pathname: string): WorkspaceTone {
+  if (pathname.startsWith('/simulate')) return 'simulate';
+  if (pathname.startsWith('/insights') || pathname.startsWith('/evidence') || pathname.startsWith('/validation')) {
+    return 'insights';
+  }
+  if (pathname.startsWith('/agents') || pathname.includes('/agents')) return 'agents';
+  if (pathname.startsWith('/settings')) return 'settings';
+  return 'case-file';
+}
+
+const LayoutInner: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isTrustDrawerOpen, setIsTrustDrawerOpen] = useState(false);
+  const { activeJobId } = useRunContext();
+  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
-  const activeJobId = searchParams.get('jobId');
   const trust = useTrustStatus(activeJobId);
+  const tone = getWorkspaceTone(pathname);
+  const transitionVariant: TransitionVariant = searchParams.get('transition') === 'clean' ? 'clean' : 'atmospheric';
 
   useEffect(() => {
     const onShortcut = (event: KeyboardEvent) => {
@@ -35,6 +50,7 @@ export const Layout: React.FC = () => {
       />
 
       <main id="workspace-main" className="workspace-main" tabIndex={-1}>
+        <WorkspaceAtmosphere tone={tone} variant={transitionVariant} />
         <Outlet />
       </main>
 
@@ -52,3 +68,9 @@ export const Layout: React.FC = () => {
     </div>
   );
 };
+
+export const Layout: React.FC = () => (
+  <RunProvider>
+    <LayoutInner />
+  </RunProvider>
+);

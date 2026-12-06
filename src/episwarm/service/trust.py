@@ -27,7 +27,9 @@ class TrustService:
 
     def get_validation_card(self) -> Dict[str, Any]:
         """Read and return empirical benchmark validation card."""
-        card_path = self.docs_dir / "VALIDATION_CARD.json"
+        card_path = self.docs_dir / "VALIDATION_CARD_v4.json"
+        if not card_path.exists():
+            card_path = self.docs_dir / "VALIDATION_CARD.json"
         if not card_path.exists():
             return {
                 "status": "UNCALIBRATED",
@@ -36,7 +38,10 @@ class TrustService:
             }
         try:
             with open(card_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+                card = json.load(f)
+                if "overall_status" in card:
+                    card["status"] = card["overall_status"]
+                return card
         except Exception as e:
             return {
                 "status": "ERROR",
@@ -46,7 +51,9 @@ class TrustService:
 
     def get_validation_report(self) -> ValidationReportResponse:
         """Read human-readable markdown validation report and extract status summary."""
-        report_path = self.docs_dir / "VALIDATION_REPORT.md"
+        report_path = self.docs_dir / "VALIDATION_REPORT_v4.md"
+        if not report_path.exists():
+            report_path = self.docs_dir / "VALIDATION_REPORT.md"
         if not report_path.exists():
             return ValidationReportResponse(
                 status="UNCALIBRATED",
@@ -70,8 +77,8 @@ class TrustService:
 
             # Count rows in assumptions table if present
             assumptions_count = content.count("Class C (Assumed)")
-            if assumptions_count == 0:
-                assumptions_count = 5
+            if report_path.name == "VALIDATION_REPORT_v4.md":
+                status = self.get_validation_card().get("status", "UNCALIBRATED")
 
             return ValidationReportResponse(
                 status=status,

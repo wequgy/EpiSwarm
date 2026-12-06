@@ -98,6 +98,8 @@ class PackValidationResult(BaseModel):
 class RunCreateRequest(BaseModel):
     """Specification for launching a new simulation run job."""
     model_config = ConfigDict(extra="ignore")
+    execution_sha256: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    snapshot_sha256: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     case_id: Optional[str] = Field(default=None, description="Optional CaseFile ID to compile into region/disease/scenario overrides")
     region_id: str = Field(..., description="Region identifier")
     disease_id: str = Field(default="respiratory_generic", description="Pathogen pack identifier")

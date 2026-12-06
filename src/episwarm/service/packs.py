@@ -1,5 +1,6 @@
 """Service facade for managing, loading, and validating EpiSwarm Pack assets."""
 
+import csv
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import yaml
@@ -105,11 +106,36 @@ class PacksService:
                 pass
 
         files = [f.name for f in r_dir.iterdir() if f.is_file()]
+        areas = []
+        area_register_error = None
+        try:
+            with (r_dir / "areas.csv").open(newline="", encoding="utf-8-sig") as stream:
+                for row in csv.DictReader(stream):
+                    area_id = row["area_id"].strip()
+                    name = row["name"].strip()
+                    population = int(row["population"])
+                    if not area_id or not name or population <= 0:
+                        raise ValueError("Invalid area register row")
+                    areas.append({
+                        "id": area_id,
+                        "name": name,
+                        "population": population,
+                        "source": row.get("source") or None,
+                    })
+            if not areas or len({area["id"] for area in areas}) != len(areas):
+                raise ValueError("Missing or duplicate area identifiers")
+        except (OSError, KeyError, ValueError, AttributeError, TypeError, csv.Error):
+            areas = []
+            area_register_error = "The pack's area register is unavailable or invalid."
+
         return {
             "id": region_id,
             "directory": str(r_dir),
             "manifest": meta,
             "files": sorted(files),
+            "areas": sorted(areas, key=lambda area: area["name"]),
+            "source_population": sum(area["population"] for area in areas) if areas else None,
+            "area_register_error": area_register_error,
             "provenance_status": "REAL" if (r_dir / "observed_cases.csv").exists() else "SYNTHETIC",
         }
 

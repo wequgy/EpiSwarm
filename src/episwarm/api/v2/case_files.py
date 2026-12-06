@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 import io
+import csv
+import json
+from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -103,6 +106,99 @@ def lock_case_file(case_id: str, req: LockCaseFileRequest):
         return manifest.model_dump()
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/{case_id}/population-register")
+def register_population(
+    case_id: str,
+    source: str = Form(...),
+    reference_date: date = Form(...),
+    column_mapping: str = Form(...),
+    expected_total: Optional[int] = Form(None, gt=0),
+    file: UploadFile = File(...),
+    demographic_file: Annotated[Optional[UploadFile], File()] = None,
+    demographic_source: Annotated[Optional[str], Form()] = None,
+    demographic_date: Annotated[Optional[date], Form()] = None,
+    demographic_mapping: Annotated[Optional[str], Form()] = None,
+):
+    """Validate and attach an aggregate-only population register."""
+    from episwarm.service.population_register import MAX_REGISTER_BYTES, add_demographic_controls, normalize_register
+
+    try:
+        register = normalize_register(file.file.read(MAX_REGISTER_BYTES + 1), json.loads(column_mapping),
+                                      source, reference_date, expected_total)
+        if demographic_file is not None:
+            if not demographic_source or not demographic_date or not demographic_mapping:
+                raise ValueError("Provide a separate source, date and mapping for demographic controls")
+            register = add_demographic_controls(
+                register, demographic_file.file.read(MAX_REGISTER_BYTES + 1), json.loads(demographic_mapping),
+                demographic_source, demographic_date,
+            )
+        return case_file_service.register_population(case_id, register)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Case File was not found") from exc
+    except (ValueError, TypeError, csv.Error) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{case_id}/population-register")
+def get_population_register(case_id: str, version: Optional[str] = None):
+    try:
+        case = case_file_service.get_case_file(case_id)
+        digest = version or case.sections.get("area_population", {}).get("population_register_sha256")
+        if not digest:
+            raise HTTPException(404, "This case has no registered population dataset")
+        return {"dataset_sha256": digest, **case_file_service.population_registers(case_id).get(digest)}
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Population register was not found") from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+class PopulationSampleRequest(BaseModel):
+    size: int = Field(ge=1, le=10_000_000)
+
+
+@router.post("/{case_id}/population-register/sample")
+def build_population_sample(case_id: str, req: PopulationSampleRequest):
+    try:
+        return case_file_service.build_population_sample(case_id, req.size)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Case File or population register was not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{case_id}/population-register/sample/{sample_id}")
+def get_population_sample(case_id: str, sample_id: str):
+    try:
+        case_file_service.get_case_file(case_id)
+        store = case_file_service.population_samples(case_id)
+        return {"sample_sha256": sample_id, **store.get(sample_id)}
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Population sample was not found") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{case_id}/population-register/sample/{sample_id}/residents/{synthetic_id}")
+def get_population_sample_resident(case_id: str, sample_id: str, synthetic_id: int):
+    from bisect import bisect_right
+
+    sample = get_population_sample(case_id, sample_id)
+    if not 0 <= synthetic_id < sample["computational_records"]:
+        raise HTTPException(404, "Synthetic ID is outside this sample")
+    ranges = sample["ranges"]
+    index = bisect_right(ranges, synthetic_id, key=lambda row: row["first_id"]) - 1
+    selected = ranges[index]
+    return {
+        "sample_sha256": sample_id,
+        "synthetic_id": synthetic_id,
+        "area_id": selected["area_id"],
+        "age_band": selected.get("age_band"),
+        "sex": selected.get("sex"),
+        "classification": "synthetic_record_from_aggregate_controls",
+    }
 
 
 @router.post("/{case_id}/upload")

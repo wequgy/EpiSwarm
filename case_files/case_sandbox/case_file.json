@@ -4,18 +4,18 @@
   "description": "Lightweight synthetic 2-borough city for rapid smoke tests and UI walkthroughs.",
   "author": "EpiSwarm Sandbox",
   "created_at": 1794672157.2193727,
-  "updated_at": 1796462967.1114504,
+  "updated_at": 1796554673.019097,
   "version": 1,
   "locked": false,
   "locked_run_id": null,
   "is_demo": true,
-  "completeness": 1.0,
+  "completeness": 1.125,
   "sections": {
     "area_population": {
-      "region_name": "Sandbox Boroughs",
-      "country": "Synthetic",
+      "region_name": "metro_dense",
+      "country": "IND",
       "admin_level_name": "Ward",
-      "total_population": 10000,
+      "total_population": 60000,
       "areas": [
         {
           "id": "area_north",
@@ -35,7 +35,8 @@
       },
       "density_sq_km": 1500.0,
       "boundary_type": "schematic",
-      "is_complete": true
+      "is_complete": true,
+      "region_id": "metro_dense"
     },
     "work_schools": {
       "workplaces": [
@@ -80,9 +81,9 @@
       "is_complete": true
     },
     "disease": {
-      "preset_id": "respiratory_generic",
+      "preset_id": "sars_cov_2_ancestral",
       "name": "Generic Respiratory Virus",
-      "target_r0": 2.2,
+      "target_r0": 2.5,
       "incubation_mean_days": 4.5,
       "infectious_mean_days": 4.0,
       "hospitalization_rate_pct": 3.5,
@@ -92,12 +93,13 @@
     },
     "behavior": {
       "behavior_mode": "rule",
-      "initial_compliance_pct": 70.0,
+      "initial_compliance_pct": 70,
       "compliance_fatigue_rate": 0.005,
-      "rumor_adoption_rate": 0.08,
+      "rumor_adoption_rate": 0.05,
       "rumor_dispersion_rate": 0.04,
       "trust_in_authorities_pct": 65.0,
-      "is_complete": true
+      "is_complete": true,
+      "behavior_id": "default"
     },
     "measures": {
       "timeline": [
@@ -113,13 +115,20 @@
     "run_settings": {
       "scale_agents": 1000,
       "replicates": 1,
-      "horizon_days": 30,
+      "horizon_days": 14,
       "seed": 42,
       "is_complete": true
     },
     "review": {
       "assumptions_accepted": true,
       "notes": "Fast sandbox testing environment.",
+      "is_complete": true
+    },
+    "seeding": {
+      "seeding_areas": [
+        "area_north"
+      ],
+      "initial_infected": 25,
       "is_complete": true
     }
   },
@@ -139,6 +148,211 @@
       "action": "CREATE_PRELOADED_DEMO",
       "details": {
         "name": "Sandbox Mini-City"
+      }
+    },
+    {
+      "timestamp": 1796483146.0271797,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483177.5690665,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483185.642674,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483406.4077342,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483412.204116,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483412.7675982,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796483413.666932,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796529519.4984078,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796529519.5239081,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "name",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796530072.9499469,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_SEEDING",
+      "details": {
+        "keys_updated": [
+          "seeding_areas",
+          "initial_infected",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796530072.9747436,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796530072.9997394,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540454.569367,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540482.926922,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554673.0180929,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
       }
     }
   ],

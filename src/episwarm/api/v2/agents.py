@@ -16,6 +16,9 @@ from pydantic import BaseModel, Field
 from episwarm.api.v1.runs import job_manager
 from episwarm.api.v2.live import ACTIVE_LIVE_RUNS
 from episwarm.behavior.memory import AgentMemoryStore
+from episwarm.service.committed_run import load_committed_run
+from episwarm.service.config import RUNS_DIR
+from episwarm.service.day_journal import DayCommitError, RunDayJournal
 from episwarm.engine.sim import SimulationCheckpoint
 from episwarm.population.build import PopulationSoA, build_synthetic_population
 
@@ -139,7 +142,16 @@ def resolve_job_population_and_state(
     job_id: str,
 ) -> Tuple[PopulationSoA, Optional[SimulationCheckpoint], Optional[AgentMemoryStore], List[str], Path]:
     """Resolve population SoA, simulation checkpoint, episodic memory, and state labels for a job."""
-    storage_dir = Path("runs") / job_id
+    storage_dir = RUNS_DIR / job_id
+    if (storage_dir / RunDayJournal.FILE_NAME).exists():
+        job = job_manager.get_job(job_id)
+        if not job or not job.request.execution_sha256:
+            raise HTTPException(404, "No manifest for this run")
+        try:
+            pop, checkpoint, states = load_committed_run(storage_dir, job_id, job.request.execution_sha256)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return pop, checkpoint, getattr(checkpoint, "memory_store", None), states, storage_dir
 
     # 1. Active live run in memory
     if job_id in ACTIVE_LIVE_RUNS:
@@ -631,49 +643,60 @@ def get_agent_dossier(job_id: str, agent_id: int) -> AgentDossierResponse:
     # Decision logs extraction from disk JSONL files
     decision_logs: List[DecisionLogItem] = []
     decisions_dir = storage_dir / "decisions"
-    if decisions_dir.exists():
-        for jsonl_file in sorted(decisions_dir.glob("day_*.jsonl")):
-            try:
-                with open(jsonl_file, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if f'"agent_id": {agent_id}' in line or f'"agent_id":{agent_id}' in line:
-                            rec = json.loads(line)
-                            if rec.get("agent_id") == agent_id:
-                                d_day = int(rec.get("day", 0))
-                                d_trig = str(rec.get("trigger", "unspecified"))
-                                d_quest = str(rec.get("question", "behavior_decision"))
-                                d_hash = str(rec.get("context_hash", ""))
-                                d_probs = rec.get("option_probabilities", {})
-                                d_act = str(rec.get("sampled_action", ""))
-                                d_backend = str(rec.get("backend", "decision_model"))
+    if (storage_dir / RunDayJournal.FILE_NAME).exists():
+        job = job_manager.get_job(job_id)
+        journal = RunDayJournal(storage_dir, job_id, job.request.execution_sha256)
+        logs = (payload.decode("utf-8") for payload in journal.decisions_through(cp.day))
+    else:
+        def legacy_logs():
+            for path in sorted(decisions_dir.glob("day_*.jsonl")):
+                try:
+                    yield path.read_text(encoding="utf-8")
+                except OSError:
+                    continue
 
-                                if "decisions" in rec and isinstance(rec["decisions"], dict):
-                                    for qk, qv in rec["decisions"].items():
-                                        decision_logs.append(
-                                            DecisionLogItem(
-                                                day=d_day,
-                                                trigger=d_trig,
-                                                question=qk,
-                                                context_hash=d_hash,
-                                                option_probabilities={str(qv): 1.0},
-                                                sampled_action=str(qv),
-                                                backend=d_backend,
-                                            )
-                                        )
-                                else:
-                                    decision_logs.append(
-                                        DecisionLogItem(
-                                            day=d_day,
-                                            trigger=d_trig,
-                                            question=d_quest,
-                                            context_hash=d_hash,
-                                            option_probabilities=d_probs,
-                                            sampled_action=d_act,
-                                            backend=d_backend,
-                                        )
-                                    )
-            except Exception:
-                continue
+        logs = legacy_logs()
+    for payload in logs:
+        for line in payload.splitlines():
+            if f'"agent_id": {agent_id}' in line or f'"agent_id":{agent_id}' in line:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if rec.get("agent_id") == agent_id:
+                    d_day = int(rec.get("day", 0))
+                    d_trig = str(rec.get("trigger", "unspecified"))
+                    d_quest = str(rec.get("question", "behavior_decision"))
+                    d_hash = str(rec.get("context_hash", ""))
+                    d_probs = rec.get("option_probabilities", {})
+                    d_act = str(rec.get("sampled_action", ""))
+                    d_backend = str(rec.get("backend", "decision_model"))
+
+                    if "decisions" in rec and isinstance(rec["decisions"], dict):
+                        for qk, qv in rec["decisions"].items():
+                            decision_logs.append(
+                                DecisionLogItem(
+                                    day=d_day,
+                                    trigger=d_trig,
+                                    question=qk,
+                                    context_hash=d_hash,
+                                    option_probabilities={str(qv): 1.0},
+                                    sampled_action=str(qv),
+                                    backend=d_backend,
+                                )
+                            )
+                    else:
+                        decision_logs.append(
+                            DecisionLogItem(
+                                day=d_day,
+                                trigger=d_trig,
+                                question=d_quest,
+                                context_hash=d_hash,
+                                option_probabilities=d_probs,
+                                sampled_action=d_act,
+                                backend=d_backend,
+                            )
+                        )
 
     return AgentDossierResponse(
         agent_id=agent_id,

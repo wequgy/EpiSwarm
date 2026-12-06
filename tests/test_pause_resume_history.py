@@ -85,3 +85,36 @@ def test_simulation_history_manager(test_env):
     assert len(df) == 1
     assert "Attack Rate (%)" in df.columns
 
+
+def test_live_reopen_rejects_a_checkpoint_behind_frames(test_env):
+    from episwarm.service.live import LiveRun
+
+    pop, disease, scenario, tmp_path = test_env
+    options = dict(job_id="test_reopen", pop=pop, disease_pack=disease, scenario_pack=scenario,
+                   behavior_mode="none", storage_dir=tmp_path, region_dir="regions/example_synthetic")
+    run = LiveRun(**options)
+    run.step(1)
+    run.pause()
+
+    reopened = LiveRun(**options)
+    assert reopened.current_day == 0
+    assert [frame.day for frame in reopened.step(1)] == [1]
+    with pytest.raises(ValueError, match="Cannot recover recorded state") as error:
+        LiveRun(**options)
+    assert "different days" in str(error.value.__cause__)
+
+def test_snapshot_live_run_reopens_at_last_committed_day(test_env):
+    from episwarm.service.live import LiveRun
+
+    pop, disease, scenario, tmp_path = test_env
+    options = dict(job_id="test_atomic", pop=pop, disease_pack=disease, scenario_pack=scenario,
+                   behavior_mode="none", storage_dir=tmp_path, region_dir="regions/example_synthetic",
+                   config_provenance={"execution_sha256": "test-manifest"})
+    running = LiveRun(**options)
+    assert [f.day for f in running.step(2)] == [0, 1]
+    recovered = LiveRun(**options)
+    assert recovered.current_day == 1
+    assert recovered.checkpoint.day == 1
+    assert [f.day for f in recovered.step(2)] == [2, 3]
+    assert [f.day for f in recovered.frames] == [0, 1, 2, 3]
+    assert not recovered.frames_jsonl_file.exists()

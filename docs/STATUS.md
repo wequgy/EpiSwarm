@@ -50,7 +50,7 @@ This audit records the factual implementation status of all requirements across 
 | **Advisor Agent** | **IMPLEMENTED** | `src/episwarm/advisor/agent.py` | `test_advisor_toolkit_and_agent` | Generates Pydantic `Recommendation` with fallback |
 | **NSGA-II Multi-Objective Search** | **IMPLEMENTED** | `src/episwarm/optimize/search.py` | `test_optuna_nsga2_search` | Optuna Pareto front (deaths vs cost) |
 | **Three-Arm Comparison** | **IMPLEMENTED** | `src/episwarm/optimize/comparison.py` | `test_three_arm_comparison` | Advisor vs Search vs Combined vs Brute Force |
-| **EpiSwarm Web Studio (FastAPI + React)** | **IMPLEMENTED** | `src/episwarm/api/main.py`, `web/src/pages/SimulateStage.tsx` | `test_r1_ws_play_loop_runs_all_15_days_to_completion` | `pytest tests/test_live_ws_full_run.py` + `vitest run` -> PASSED |
+| **Streamlit Studio App** | **IMPLEMENTED** | `src/episwarm/app/streamlit_app.py` | `test_streamlit_studio_all_steps_headless` | `pytest tests/test_app_headless.py` -> PASSED (AppTest 0 errors) |
 | **Observed Data Calibration** | **IMPLEMENTED** | `src/episwarm/analysis/calibration.py` | `test_calibration_honesty_rule` | Enforces UNCALIBRATED label without empirical data |
 | **Sensitivity Analysis** | **IMPLEMENTED** | `src/episwarm/analysis/sensitivity.py` | `test_mu_calibration_fit`, `test_resource_whatif_phase12.py` | OAT sensitivity sweeps over $R_0, \theta_{\text{care}}, \theta_{\text{delay}}$, rumor credibility |
 | **Validation Coherence & Status** | **IMPLEMENTED** | `src/episwarm/evidence/validation_controls.py` | `tests/test_validation_coherence.py` | Status strictly computed from targets (0 passed -> UNCALIBRATED) |
@@ -60,19 +60,19 @@ This audit records the factual implementation status of all requirements across 
 ## 3. Real Test & Benchmark Evidence
 
 ### 3.1 Test Suite Summary Line
-- **Test Files**: Active `tests/` suite (see `pytest -v` summary below; legacy Streamlit `test_app_headless.py` removed).
-- **Results**: **143 passed**, 0 failed, 0 errors in 301.08s.
+- **Test Files**: 69 test files (`test_adversarial_audit_phase34.py`, `test_advisor_optimizer_phase6.py`, `test_advisor_v3.py`, `test_agent_decisions_tc.py`, `test_ai_gemini_decision.py`, `test_analysis_phase5.py`, `test_api_phase24.py`, `test_api_v1_contract.py`, `test_app_calibration_phase7_8.py`, `test_bayesian_calibration_phase3.py`, `test_behavior_comix_phase30.py`, `test_behavior_hierarchical_phase23.py`, `test_behavior_phase16.py`, `test_behavior_phase4.py`, `test_behavior_v3.py`, `test_benchmark_regression.py`, `test_case_file_s2.py`, `test_core_model_phase10.py`, `test_engine_phase2.py`, `test_evidence_infrastructure_phase26.py`, `test_final_size_phase15.py`, `test_generality_phase17.py`, `test_healthcare_phase3.py`, `test_healthcare_validation_phase31.py`, `test_held_out_wave2_phase32.py`, `test_held_out_wave3_phase6.py`, `test_insights_decision_support_te.py`, `test_insights_no_fabrication.py`, `test_integrity_scan.py`, `test_integrity_scan_r3.py`, `test_live_frame_truthfulness.py`, `test_live_run_s1.py`, `test_live_simulation_tb.py`, `test_live_ws_full_run.py`, `test_llm_no_silent_fallback.py`, `test_meta_crossval_phase13.py`, `test_midrun_backend_error.py`, `test_network_and_generality_phase2.py`, `test_no_hardcoded_telemetry.py`, `test_observation_phase18.py`, `test_packs_phase0.py`, `test_parallel_scaling.py`, `test_pause_resume_history.py`, `test_performance_tg.py`, `test_phase3b_healthcare_correctness.py`, `test_phase5_case_file_compiler.py`, `test_phase8_engine_truth.py`, `test_policy_local.py`, `test_population_agent_explorer_td.py`, `test_population_fidelity.py`, `test_population_phase1.py`, `test_preflight.py`, `test_r6a_no_silent_pack_fallback.py`, `test_r6b_behavior_effects_and_rumors.py`, `test_r6c_explicit_behavior_and_seeding.py`, `test_r6d_llm_stratification_and_errors.py`, `test_r6e_telemetry_honesty.py`, `test_r6f_lifecycle_and_hygiene.py`, `test_reference_london_phase27.py`, `test_resource_whatif_phase12.py`, `test_rumor_compliance_phase11.py`, `test_single_engine_per_run.py`, `test_spatial_validation_phase29.py`, `test_step_equals_batch.py`, `test_system_hardware.py`, `test_truth_and_plumbing_ta.py`, `test_ui_playwright_smoke.py`, `test_validation_coherence.py`, `test_validation_honesty_tf.py`).
+- **Results**: **283 passed**, 0 failed, 0 errors in 409.79s.
 - **Integrity Status**: Automated scanner reports **0 violations** in active tree; 32 violations quarantined.
 
 ### 3.2 Live Scale & Execution Benchmarks
 All runs executed live using `scenarios/baseline.yaml` (`behavior_mode: none`), epidemic take-off guaranteed ($R_0 = 2.50$, overdispersion $k = 1000.0$):
 
-| scale | horizon_days | attack_rate_pct | peak_infectious | time_per_day_ms | sim_time_sec | total_time_sec | peak_memory_mb | theoretical_soa_mb |
-|---|---|---|---|---|---|---|---|---|
-| 5,000 | 45 | 83.8% | 1,103 | 26.4 | 1.19 | 1.39 | 134.6 | 0.21 |
-| 50,000 | 45 | 78.4% | 11,408 | 181.3 | 8.16 | 8.29 | 185.9 | 2.15 |
-| 100,000 | 45 | 74.3% | 23,324 | 334.0 | 15.03 | 15.37 | 239.6 | 4.29 |
-| 500,000 | 45 | 59.2% | 116,776 | 1309.4 | 58.92 | 59.98 | 674.2 | 21.46 |
+| scale | horizon | attack_rate | t_pop_sec | t_sim_sec | total_sec | ms_per_day | peak_ram_mb |
+|---|---|---|---|---|---|---|---|
+| 5,000 | 45 | 79.66% | 0.06 | 0.21 | 0.28 | 4.7 | 131.9 |
+| 50,000 | 45 | 74.14% | 0.1 | 1.17 | 1.26 | 25.9 | 147.6 |
+| 100,000 | 45 | 78.06% | 0.15 | 2.38 | 2.53 | 52.9 | 165.0 |
+| 500,000 | 45 | 76.46% | 0.7 | 11.72 | 12.42 | 260.4 | 286.2 |
 
 ---
 

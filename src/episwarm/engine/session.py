@@ -1188,39 +1188,7 @@ class SimulationSession:
             agent_adverse_probs = np.full(pop.n_agents, getattr(self.disease_pack, "default_adverse_probability", 0.05), dtype=np.float32)
             agent_adverse_probs[care_indices] = adverse_probs
 
-        # D. Dwell time countdown & state transitions
-        non_absorbing = ~state_graph.is_absorbing[self.states] & (self.states != state_graph.idx_S)
-        self.dwell_remaining[non_absorbing] -= 1.0
-        expired_mask = non_absorbing & (self.dwell_remaining <= 0.0)
-
-        if np.any(expired_mask):
-            expired_indices = np.where(expired_mask)[0]
-            expired_states = self.states[expired_indices].copy()
-            for s_idx in np.unique(expired_states):
-                group_mask = expired_indices[expired_states == s_idx]
-                adv_override = agent_adverse_probs[group_mask] if agent_adverse_probs is not None else None
-                next_st, new_dwell = state_graph.resolve_next_state(
-                    s_idx,
-                    self.agent_age_bands[group_mask],
-                    pop.comorbidity_multiplier[group_mask],
-                    self.rng,
-                    vulnerability_odds=self.severity_odds[group_mask],
-                    adverse_prob_override=adv_override,
-                )
-                self.states[group_mask] = next_st
-                self.dwell_remaining[group_mask] = new_dwell
-
-                if state_graph.idx_symp >= 0:
-                    newly_symp = group_mask[next_st == state_graph.idx_symp]
-                    if len(newly_symp) > 0:
-                        self.symptom_onset_day[newly_symp] = day
-                    self.daily_incident_symptomatic[day] += int(len(newly_symp))
-                self.daily_incident_hospitalized[day] += int(np.sum(state_graph.needs_bed[next_st] == 1))
-                self.daily_incident_icu[day] += int(np.sum(state_graph.needs_bed[next_st] == 3))
-                if state_graph.idx_D >= 0:
-                    self.daily_incident_deaths[day] += int(np.sum(next_st == state_graph.idx_D))
-
-        # E. Evaluate new infections (S -> E)
+        # D. Evaluate new infections (S -> E) against today's active states BEFORE end-of-day dwell countdown
         effective_isolating = self.agent_isolating & self.ever_isolates
         if exec_cfg.symptom_onset_to_isolation_delay_days > 0.0:
             delay_mask = (self.symptom_onset_day >= 0) & ((day - self.symptom_onset_day) < exec_cfg.symptom_onset_to_isolation_delay_days)
@@ -1259,6 +1227,39 @@ class SimulationSession:
             calendar_multipliers=cal_mults,
         )
 
+        # E. End-of-day dwell time countdown & state transitions for previously active states
+        non_absorbing = ~state_graph.is_absorbing[self.states] & (self.states != state_graph.idx_S)
+        self.dwell_remaining[non_absorbing] -= 1.0
+        expired_mask = non_absorbing & (self.dwell_remaining <= 0.0)
+
+        if np.any(expired_mask):
+            expired_indices = np.where(expired_mask)[0]
+            expired_states = self.states[expired_indices].copy()
+            for s_idx in np.unique(expired_states):
+                group_mask = expired_indices[expired_states == s_idx]
+                adv_override = agent_adverse_probs[group_mask] if agent_adverse_probs is not None else None
+                next_st, new_dwell = state_graph.resolve_next_state(
+                    s_idx,
+                    self.agent_age_bands[group_mask],
+                    pop.comorbidity_multiplier[group_mask],
+                    self.rng,
+                    vulnerability_odds=self.severity_odds[group_mask],
+                    adverse_prob_override=adv_override,
+                )
+                self.states[group_mask] = next_st
+                self.dwell_remaining[group_mask] = new_dwell
+
+                if state_graph.idx_symp >= 0:
+                    newly_symp = group_mask[next_st == state_graph.idx_symp]
+                    if len(newly_symp) > 0:
+                        self.symptom_onset_day[newly_symp] = day
+                    self.daily_incident_symptomatic[day] += int(len(newly_symp))
+                self.daily_incident_hospitalized[day] += int(np.sum(state_graph.needs_bed[next_st] == 1))
+                self.daily_incident_icu[day] += int(np.sum(state_graph.needs_bed[next_st] == 3))
+                if state_graph.idx_D >= 0:
+                    self.daily_incident_deaths[day] += int(np.sum(next_st == state_graph.idx_D))
+
+        # Apply newly infected S -> E transitions after dwell countdown so new exposures start with full dwell
         if np.any(newly_infected):
             n_new = int(np.sum(newly_infected))
             self.states[newly_infected] = state_graph.idx_E

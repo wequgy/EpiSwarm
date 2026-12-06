@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { runLink } from './components/runNavigation';
 import { Layout } from './components/Layout';
 
+const Landing = lazy(() => import('./pages/Landing'));
 const CaseFile = lazy(() => import('./pages/CaseFile').then((m) => ({ default: m.CaseFile })));
 const SimulateStage = lazy(() => import('./pages/SimulateStage').then((m) => ({ default: m.SimulateStage })));
 const Insights = lazy(() => import('./pages/Insights').then((m) => ({ default: m.Insights })));
@@ -31,9 +32,9 @@ export const App: React.FC = () => {
       <BrowserRouter>
         <Suspense fallback={<div className="p-8 text-center text-xs text-slate-500">Loading view...</div>}>
           <Routes>
-          <Route path="/" element={<Layout />}>
+          <Route path="/" element={<Landing />} />
+          <Route element={<Layout />}>
             {/* 3 Core Modes of EpiSwarm Studio v2 */}
-            <Route index element={<Navigate to="/case-file" replace />} />
             <Route path="case-file" element={<CaseFile />} />
             <Route path="simulate" element={<SimulateStage />} />
             <Route path="insights" element={<Insights />} />

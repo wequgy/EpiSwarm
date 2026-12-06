@@ -1,3 +1,4 @@
+import type { AuthorityPopulationRegister, AuthorityPopulationSample } from './types';
 import {
   BackendsResponse,
   CapacityOutput,
@@ -90,7 +91,13 @@ export const api = {
 
   // Packs
   getRegions: () => request<RegionSummary[]>('/packs/regions'),
-  getRegion: (id: string) => request<Record<string, any>>(`/packs/regions/${id}`),
+  getRegion: (id: string) => request<{
+    id: string;
+    manifest?: { meta?: { data_year?: number } };
+    areas: { id: string; name: string; population: number; source: string | null }[];
+    source_population: number | null;
+    area_register_error: string | null;
+  }>(`/packs/regions/${encodeURIComponent(id)}`),
   validateRegion: (id: string) => request<PackValidationResult>(`/packs/regions/${id}/validate`, { method: 'POST' }),
 
   getDiseases: () => request<DiseaseSummary[]>('/packs/diseases'),
@@ -131,11 +138,31 @@ export const api = {
       if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch limits`);
       return r.json() as Promise<LimitsResponse>;
     }),
+  getDecisionQuota: async () => {
+    const response = await fetch('/api/v2/llm/quota');
+    if (!response.ok) throw new Error('Unable to read the local Gemini quota ledger');
+    return response.json() as Promise<{
+      configured_limits: { rpm: number; tpm: number; rpd: number };
+      requests_last_minute: number;
+      tokens_last_minute: number;
+      requests_last_day: number;
+      succeeded_last_day: number;
+      failed_last_day: number;
+      unresolved_last_day: number;
+    }>;
+  },
   preflightLLM: (mode: string, refresh = false) =>
     fetch(`/api/v2/llm/preflight?mode=${encodeURIComponent(mode)}&refresh=${refresh}`).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}: Preflight request failed`);
       return r.json() as Promise<PreflightResult>;
     }),
+  reviewRun: async (request: RunCreateRequest) => {
+    const response = await fetch('/api/v2/runs/review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+    });
+    if (!response.ok) throw new Error((await response.json()).detail || 'Case review failed');
+    return response.json() as Promise<Record<string, any>>;
+  },
   launchV2Run: async (req: RunCreateRequest): Promise<JobRecord> => {
     const response = await fetch('/api/v2/runs', {
       method: 'POST',
@@ -289,6 +316,44 @@ export const api = {
       if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to list case files`);
       return r.json() as Promise<Array<Record<string, any>>>;
     }),
+  getAuthorityPopulation: async (caseId: string) => {
+    const response = await fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/population-register`);
+    if (!response.ok) throw new Error((await response.json()).detail);
+    return response.json() as Promise<AuthorityPopulationRegister>;
+  },
+  registerAuthorityPopulation: async (caseId: string, data: FormData) => {
+    const response = await fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/population-register`, {
+      method: 'POST', body: data,
+    });
+    if (!response.ok) {
+      const problem = await response.json();
+      throw new Error(typeof problem.detail === 'string' ? problem.detail : 'Check the mapping, source date and resident total.');
+    }
+    return response.json() as Promise<AuthorityPopulationRegister>;
+  },
+  buildAuthorityPopulationSample: async (caseId: string, size: number) => {
+    const response = await fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}/population-register/sample`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ size }),
+    });
+    if (!response.ok) {
+      const problem = await response.json();
+      throw new Error(typeof problem.detail === 'string' ? problem.detail : 'Enter a valid synthetic sample size.');
+    }
+    return response.json() as Promise<AuthorityPopulationSample>;
+  },
+  getAuthoritySampleResident: async (caseId: string, sampleId: string, syntheticId: number) => {
+    const response = await fetch(
+      `/api/v2/case-files/${encodeURIComponent(caseId)}/population-register/sample/${encodeURIComponent(sampleId)}/residents/${syntheticId}`,
+    );
+    if (!response.ok) throw new Error('Synthetic record unavailable');
+    return response.json() as Promise<{
+      sample_sha256: string;
+      synthetic_id: number;
+      area_id: string;
+      age_band: string | null;
+      sex: string | null;
+    }>;
+  },
   getCaseFile: (caseId: string) =>
     fetch(`/api/v2/case-files/${encodeURIComponent(caseId)}`).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}: Failed to fetch case file`);

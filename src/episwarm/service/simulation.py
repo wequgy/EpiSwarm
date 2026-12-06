@@ -135,12 +135,20 @@ class SimulationService:
         region_dir: Path,
         req: RunCreateRequest,
         job_id: str,
+        region_loaded: Optional[str] = None,
+        pack_status: Optional[str] = None,
+        synthetic: Optional[bool] = None,
     ) -> Tuple[RunSummary, TimeSeriesData, SpatialOutput, CapacityOutput]:
         """Package SimulationResults into API summary, timeseries, spatial, and capacity DTOs."""
         pk_hosp_primary = float(np.max(primary_results.daily_hospital_demand))
         pk_icu_primary = float(np.max(primary_results.daily_icu_demand))
         inf_state_idx = primary_results.state_names.index("I_symp") if "I_symp" in primary_results.state_names else 0
         pk_day_primary = float(np.argmax(primary_results.daily_state_counts[:, inf_state_idx]))
+
+        # Load unified region DataFrames so replicates use the exact same resource/area inputs as primary
+        import pandas as pd
+        res_df = pd.read_csv(region_dir / "resources.csv") if (region_dir / "resources.csv").exists() else None
+        areas_df = pd.read_csv(region_dir / "areas.csv") if (region_dir / "areas.csv").exists() else None
 
         # Multi-replicate evaluation
         if req.n_replicates >= 30:
@@ -151,6 +159,10 @@ class SimulationService:
                 n_replicates=req.n_replicates,
                 base_seed=req.random_seed,
                 behavior_mode=req.behavior_mode,
+                resources_df=res_df,
+                areas_df=areas_df,
+                allow_degrade=req.allow_degrade,
+                enable_rumor=getattr(req, "enable_rumor", True),
             )
             # Replicates >= 30: Use true empirical bootstrap/asymptotic 95% confidence intervals
             def _build_bounded_metric(key: str, fallback_mean: float, default_std: float = 0.0) -> MetricBounds:
@@ -182,6 +194,10 @@ class SimulationService:
                 n_replicates=req.n_replicates,
                 base_seed=req.random_seed,
                 behavior_mode=req.behavior_mode,
+                resources_df=res_df,
+                areas_df=areas_df,
+                allow_degrade=req.allow_degrade,
+                enable_rumor=getattr(req, "enable_rumor", True),
             )
             def _build_small_n_metric(key: str, fallback_mean: float) -> MetricBounds:
                 m = float(rep_summary.means.get(key, fallback_mean))
@@ -238,7 +254,10 @@ class SimulationService:
                 pass
 
         from episwarm.packs.completeness import get_region_status
-        p_status, is_syn = get_region_status(region_dir)
+        default_status, default_syn = get_region_status(region_dir)
+        resolved_region_loaded = region_loaded or region_dir.name
+        resolved_pack_status = pack_status if pack_status is not None else default_status
+        resolved_synthetic = bool(synthetic) if synthetic is not None else default_syn
 
         run_card = RunCard(
             run_id=job_id,
@@ -262,15 +281,15 @@ class SimulationService:
             ],
             replicate_count=req.n_replicates,
             trust_tier=trust_tier,
-            region_loaded=region_dir.name,
+            region_loaded=resolved_region_loaded,
             region_requested=req.region_id,
-            pack_status=p_status,
-            synthetic=is_syn,
+            pack_status=resolved_pack_status,
+            synthetic=resolved_synthetic,
         )
 
         summary = RunSummary(
             job_id=job_id,
-            region_id=region_dir.name,
+            region_id=req.region_id,
             disease_id=d_pack.name,
             scenario_id=s_pack.name,
             behavior_mode=req.behavior_mode,
@@ -280,12 +299,12 @@ class SimulationService:
             validation_status=val_status,
             validation_card_url="/api/v1/validation/card",
             is_mock=False,
-            banner="SYNTHETIC DATA" if is_syn else None,
+            banner="SYNTHETIC DATA" if resolved_synthetic else None,
             run_card=run_card,
-            region_loaded=region_dir.name,
+            region_loaded=resolved_region_loaded,
             region_requested=req.region_id,
-            pack_status=p_status,
-            synthetic=is_syn,
+            pack_status=resolved_pack_status,
+            synthetic=resolved_synthetic,
         )
 
         timeseries = self._build_timeseries(primary_results, job_id)

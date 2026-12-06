@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Callable, Tuple
 
+from episwarm.ai.gemini_transport import generate_content
+
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -138,7 +140,7 @@ class LLMAgentRuntime:
 
             while iterations < self.max_tool_iterations:
                 iterations += 1
-                resp = self._client.models.generate_content(
+                resp = generate_content(self._client,
                     model=self.model_name,
                     contents=contents,
                     config=config,
@@ -182,7 +184,7 @@ class LLMAgentRuntime:
                     )
 
             # If iteration limit reached, ask model for conclusion
-            final_resp = self._client.models.generate_content(
+            final_resp = generate_content(self._client,
                 model=self.model_name,
                 contents=contents + ["Conclude your assessment based on the tool results above."],
                 config=types.GenerateContentConfig(system_instruction=self.system_instruction),

@@ -10,7 +10,7 @@ from episwarm.population.build import build_synthetic_population
 from episwarm.service.live import LiveRun
 
 
-def test_r6e_effective_r_insufficient_data_below_threshold():
+def test_r6e_effective_r_insufficient_data_below_threshold(tmp_path):
     """_estimate_effective_r must return (None, 'insufficient_data') when recent or lagged cases < 10."""
     pop = build_synthetic_population(Path("regions/example_synthetic"), scale_agents=500, random_seed=42)
     d_pack = DiseasePack(**yaml.safe_load(Path("diseases/respiratory_generic.yaml").read_text(encoding="utf-8")))
@@ -20,6 +20,7 @@ def test_r6e_effective_r_insufficient_data_below_threshold():
 
     lr = LiveRun(
         job_id="test_r6e",
+        storage_dir=tmp_path,
         pop=pop,
         disease_pack=d_pack,
         scenario_pack=s_pack,
@@ -27,19 +28,19 @@ def test_r6e_effective_r_insufficient_data_below_threshold():
         behavior_mode="none",
         region_dir="regions/example_synthetic",
     )
-    g = lr._gen_interval_days
+    g = lr._exposure_window_days
     lr._daily_new_infections_history = [1] * (2 * g)
-    val, status = lr._estimate_effective_r(min_cases=10)
+    val = lr._exposure_growth_ratio(min_cases=10)
     assert val is None
-    assert status == "insufficient_data"
+    lr._daily_new_infections_history = [100] * (2 * g - 1)
+    assert lr._exposure_growth_ratio() is None
 
     lr._daily_new_infections_history = [10] * g + [20] * g
-    val2, status2 = lr._estimate_effective_r(min_cases=10)
+    val2 = lr._exposure_growth_ratio(min_cases=10)
     assert val2 == 2.0
-    assert status2 == "estimated"
 
 
-def test_r6e_hospital_status_null_without_capacity_files():
+def test_r6e_hospital_status_null_without_capacity_files(tmp_path):
     """LiveRun on reference_london (which lacks capacity.csv/hospitals.csv) must emit hospital_status=None."""
     pop = build_synthetic_population(Path("regions/reference_london"), scale_agents=500, random_seed=42)
     d_pack = DiseasePack(**yaml.safe_load(Path("diseases/respiratory_generic.yaml").read_text(encoding="utf-8")))
@@ -50,6 +51,7 @@ def test_r6e_hospital_status_null_without_capacity_files():
 
     lr = LiveRun(
         job_id="test_r6e_london",
+        storage_dir=tmp_path,
         pop=pop,
         disease_pack=d_pack,
         scenario_pack=s_pack,

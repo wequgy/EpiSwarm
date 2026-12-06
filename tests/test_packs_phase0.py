@@ -157,3 +157,27 @@ def test_generality_rule_no_hardcoded_places_or_diseases():
 
     assert not violations, f"Generality violation: hardcoded names found in src/: {violations}"
 
+
+def test_source_population_register_exposes_verified_london_rows():
+    from episwarm.service.packs import PacksService
+
+    region = PacksService().get_region("reference_london")
+    assert region["area_register_error"] is None
+    assert region["source_population"] == 9_002_488
+    assert {area["id"] for area in region["areas"]} == {f"E090000{i:02d}" for i in range(1, 34)}
+    assert sum(area["population"] for area in region["areas"]) == region["source_population"]
+    camden = next(area for area in region["areas"] if area["id"] == "E09000007")
+    assert camden["population"] == 279_516
+    assert "ONS Mid-2020" in camden["source"]
+
+
+def test_source_population_register_rejects_duplicate_area_rows(tmp_path):
+    from episwarm.service.packs import PacksService
+
+    region_path = tmp_path / "example"
+    region_path.mkdir()
+    (region_path / "areas.csv").write_text("area_id,name,population\nA,Example,100\nA,Duplicate,20\n", encoding="utf-8")
+    region = PacksService(regions_dir=tmp_path).get_region("example")
+    assert region["source_population"] is None
+    assert not region["areas"]
+    assert region["area_register_error"]

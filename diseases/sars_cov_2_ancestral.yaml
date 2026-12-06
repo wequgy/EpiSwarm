@@ -1,0 +1,165 @@
+name: sars_cov_2_ancestral
+description: Ancestral SARS-CoV-2 (Spring 2020) respiratory pathogen pack with literature-sourced incubation, infectious duration, overdispersion, and age-stratified clinical severity.
+provenance:
+  source: >-
+    Lauer et al. 2020 (Ann Intern Med, incubation); He et al. 2020 (Nat Med, infectiousness);
+    Buitrago-Garcia et al. 2020 (PLoS Med, asymptomatic proportion); Endo et al. 2020 (Wellcome Open Res, overdispersion k);
+    Flaxman et al. 2020 (Nature, European R0); Levin et al. 2020 (Eur J Epidemiol, age-stratified IFR);
+    ICNARC 2020 (UK COVID-19 Wave 1 critical care outcomes & LOS).
+  status: sourced
+  notes: >-
+    Uncalibrated literature-sourced parameter prior for ancestral SARS-CoV-2 (Spring 2020).
+    Uncertainty intervals: R0 [2.2, 3.5], overdispersion k [0.04, 0.64], incubation mean [4.5, 5.8] days,
+    asymptomatic fraction [0.17, 0.35]. Not tuned to Wave 1 outputs.
+environment_modifiers:
+  household_transmission:
+    persons_per_room: 0.25
+sanitation_sensitivity: 0.05
+transmission:
+  mode: person_to_person
+  r0: 2.8
+  overdispersion_k: 0.16
+  seasonality_amplitude: 0.10
+  waning_immunity_days: 180.0
+states:
+  - name: S
+    infectious: false
+    absorbing: false
+  - name: E
+    infectious: false
+    absorbing: false
+  - name: I_asymp
+    infectious: true
+    relative_infectiousness: 0.55
+    absorbing: false
+  - name: I_symp
+    infectious: true
+    relative_infectiousness: 1.00
+    absorbing: false
+  - name: H
+    infectious: true
+    relative_infectiousness: 0.10
+    needs:
+      res_bed: 1.0
+    needs_care: true
+    severity_level: 1.0
+    absorbing: false
+  - name: ICU
+    infectious: true
+    relative_infectiousness: 0.05
+    needs:
+      res_bed: 1.0
+      res_support: 1.0
+    needs_care: true
+    severity_level: 2.5
+    absorbing: false
+  - name: R
+    infectious: false
+    absorbing: true
+  - name: D
+    infectious: false
+    absorbing: true
+transitions:
+  - from_state: E
+    to_state: I_asymp
+    base_probability: 0.25
+    duration:
+      type: gamma
+      mean_days: 5.1
+      sd_days: 2.3
+  - from_state: E
+    to_state: I_symp
+    base_probability: 0.75
+    duration:
+      type: gamma
+      mean_days: 5.1
+      sd_days: 2.3
+  - from_state: I_asymp
+    to_state: R
+    base_probability: 1.00
+    duration:
+      type: gamma
+      mean_days: 6.0
+      sd_days: 2.0
+  - from_state: I_symp
+    to_state: H
+    base_probability: 0.045
+    age_multipliers:
+      0-4: 0.03
+      5-17: 0.04
+      18-64: 1.00
+      65+: 4.50
+    comorbidity_multipliers:
+      diabetes: 1.60
+      hypertension: 1.40
+    duration:
+      type: gamma
+      mean_days: 6.0
+      sd_days: 2.5
+  - from_state: I_symp
+    to_state: R
+    base_probability: 0.955
+    duration:
+      type: gamma
+      mean_days: 7.0
+      sd_days: 2.5
+  - from_state: H
+    to_state: ICU
+    base_probability: 0.17
+    age_multipliers:
+      65+: 1.15
+    duration:
+      type: gamma
+      mean_days: 3.0
+      sd_days: 1.5
+  - from_state: H
+    to_state: R
+    base_probability: 0.75
+    duration:
+      type: gamma
+      mean_days: 8.0
+      sd_days: 3.0
+  - from_state: H
+    to_state: D
+    base_probability: 0.08
+    age_multipliers:
+      65+: 4.00
+    duration:
+      type: gamma
+      mean_days: 8.0
+      sd_days: 3.0
+  - from_state: ICU
+    to_state: D
+    base_probability: 0.42
+    age_multipliers:
+      65+: 1.25
+    duration:
+      type: gamma
+      mean_days: 11.5
+      sd_days: 4.5
+  - from_state: ICU
+    to_state: R
+    base_probability: 0.58
+    duration:
+      type: gamma
+      mean_days: 15.0
+      sd_days: 5.0
+unserved_outcome:
+  ref_severity: 1.0
+  theta_0: 0.60
+  theta_alt: 0.25
+  theta_care: 0.45
+  theta_delay: 0.15
+  theta_sev: 0.35
+  theta_sup: 0.30
+vulnerability_factors:
+  - id: hypertension
+    description: Cardiovascular hypertension elevating disease severity and hospitalization odds
+    effects:
+      mortality_odds: 1.35
+      severity_odds: 1.50
+  - id: diabetes
+    description: Diabetes mellitus elevating hospitalization and severity odds
+    effects:
+      mortality_odds: 1.45
+      severity_odds: 1.60

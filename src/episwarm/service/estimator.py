@@ -4,6 +4,8 @@ from typing import Dict, Any, Optional
 import numpy as np
 from pydantic import BaseModel, Field
 
+from episwarm.ai.config import gemini_batch_size
+
 
 class ResourceEstimate(BaseModel):
     """Estimated memory, wallclock time, and stability recommendations."""
@@ -82,7 +84,7 @@ class ResourceEstimator:
             est_deep_triggers = int(eff_deep * min(0.5, 0.1 + 0.005 * horizon_days))
             est_cohort_unique = min(120, max(12, int(horizon_days * 1.5)))
             est_queries = (est_deep_triggers + est_cohort_unique) * 4 * n_replicates
-            est_api_calls = max(1, int(np.ceil(est_queries / 1000.0)))
+            est_api_calls = max(1, int(np.ceil(est_queries / gemini_batch_size())))
             est_tokens = est_queries * 65 + est_api_calls * 150
             est_cost = round((est_tokens / 1_000_000.0) * 0.10, 4)
             per_call_sec = (preflight_latency_ms / 1000.0) if preflight_latency_ms else 0.25

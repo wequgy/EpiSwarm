@@ -10,6 +10,8 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
+import re
 import time
 import zipfile
 from pathlib import Path
@@ -124,6 +126,8 @@ class CaseFileService:
         self._ensure_preloaded_demos()
 
     def _get_case_dir(self, case_id: str) -> Path:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", case_id):
+            raise ValueError("Invalid case identifier")
         return self.root_dir / case_id
 
     def _ensure_preloaded_demos(self) -> None:
@@ -239,10 +243,25 @@ class CaseFileService:
         case_dir.mkdir(parents=True, exist_ok=True)
         manifest.updated_at = time.time()
         file_path = case_dir / "case_file.json"
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(manifest.model_dump(), f, indent=2)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=case_dir, delete=False) as f:
+                temporary = Path(f.name)
+                json.dump(manifest.model_dump(), f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            temporary.replace(file_path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
     def list_case_files(self) -> List[Dict[str, Any]]:
+        _DEV_FIXTURE_IDS = {"case_sandbox"}
+        _DEV_FIXTURE_TITLES = {
+            "Metropolitan District Health Case",
+            "Custom Sandbox Branch",
+            "Upload Test Case",
+        }
         results = []
         for d in self.root_dir.iterdir():
             if d.is_dir():
@@ -251,9 +270,14 @@ class CaseFileService:
                     try:
                         with open(mf_path, "r", encoding="utf-8") as f:
                             data = json.load(f)
+                            cid = str(data.get("id") or d.name)
+                            title = str(data.get("title") or cid)
+                            is_copy_fixture = cid.startswith("case_179") and "(Copy)" in title
+                            is_dev = cid in _DEV_FIXTURE_IDS or title in _DEV_FIXTURE_TITLES or is_copy_fixture
+                            category = "canonical" if cid == "case_london_wave1" else ("development" if is_dev else "user")
                             results.append({
-                                "id": data.get("id"),
-                                "title": data.get("title"),
+                                "id": cid,
+                                "title": title,
                                 "description": data.get("description"),
                                 "author": data.get("author"),
                                 "updated_at": data.get("updated_at"),
@@ -261,10 +285,20 @@ class CaseFileService:
                                 "locked": data.get("locked", False),
                                 "is_demo": data.get("is_demo", False),
                                 "completeness": data.get("completeness", 0.0),
+                                "category": category,
+                                "is_dev_fixture": is_dev,
                             })
                     except Exception:
                         continue
-        results.sort(key=lambda x: (not x.get("is_demo"), -x.get("updated_at", 0)))
+        # Mark duplicate titles cleanly without discarding historical records
+        title_counts: Dict[str, int] = {}
+        for r in results:
+            t = str(r.get("title") or "")
+            title_counts[t] = title_counts.get(t, 0) + 1
+        for r in results:
+            t = str(r.get("title") or "")
+            r["is_duplicate_title"] = title_counts.get(t, 0) > 1
+        results.sort(key=lambda x: (x.get("is_dev_fixture", False), x.get("id") != "case_london_wave1", not x.get("is_demo"), -x.get("updated_at", 0)))
         return results
 
     def get_case_file(self, case_id: str) -> CaseFileManifest:
@@ -307,6 +341,10 @@ class CaseFileService:
         new_manifest.audit_log.append(
             AuditEntry(action="DUPLICATED_FROM", details={"source_id": case_id})
         )
+        dataset_id = new_manifest.sections.get("area_population", {}).get("population_register_sha256")
+        if dataset_id:
+            register = self.population_registers(case_id).get(dataset_id)
+            self.population_registers(new_id).put(register)
         self._save_case_file(new_manifest)
 
         # Copy attachments if any
@@ -330,6 +368,17 @@ class CaseFileService:
 
     def update_section(self, case_id: str, section_key: str, data: Dict[str, Any], user: str = "health_authority_officer") -> CaseFileManifest:
         manifest = self.get_case_file(case_id)
+        if section_key == "area_population":
+            current_digest = manifest.sections.get(section_key, {}).get("population_register_sha256")
+            digest = data.get("population_register_sha256", current_digest)
+            if current_digest and not digest:
+                raise ValueError("Replace the registered dataset through population intake")
+            if digest:
+                register = self.population_registers(case_id).get(digest)
+                for field, expected in (("areas", register["areas"]), ("total_population", register["source_population"])):
+                    if field in data and data[field] != expected:
+                        raise ValueError("Area rows and total are fixed by the registered population dataset")
+
         if manifest.locked:
             # Auto-bump version on modification of locked case file
             manifest.version += 1
@@ -353,6 +402,41 @@ class CaseFileService:
         )
         self._save_case_file(manifest)
         return manifest
+
+    def population_registers(self, case_id: str):
+        from episwarm.service.population_register import PopulationRegisterStore
+
+        return PopulationRegisterStore(self._get_case_dir(case_id) / "population_registers")
+
+    def register_population(self, case_id: str, register: dict) -> dict:
+        manifest = self.get_case_file(case_id)
+        if manifest.is_demo:
+            raise ValueError("Duplicate the reference case before attaching an authority register")
+        digest = self.population_registers(case_id).put(register)
+        self.update_section(case_id, "area_population", {
+            "population_register_sha256": digest,
+            "total_population": register["source_population"],
+            "areas": register["areas"],
+            "is_complete": True,
+        })
+        return {"dataset_sha256": digest, **register}
+
+    def population_samples(self, case_id: str):
+        from episwarm.service.population_register import PopulationRegisterStore
+
+        return PopulationRegisterStore(self._get_case_dir(case_id) / "population_samples")
+
+    def build_population_sample(self, case_id: str, size: int) -> dict:
+        from episwarm.service.population_register import build_area_sample
+
+        manifest = self.get_case_file(case_id)
+        dataset_id = manifest.sections.get("area_population", {}).get("population_register_sha256")
+        if not dataset_id:
+            raise ValueError("Register an authority dataset before generating the sample")
+        register = self.population_registers(case_id).get(dataset_id)
+        sample = build_area_sample(register, dataset_id, size)
+        store = self.population_samples(case_id)
+        return {"sample_sha256": store.put(sample), **sample}
 
     def attach_user_csv(self, case_id: str, section_key: str, filename: str, content_bytes: bytes, column_mapping: Dict[str, str], user: str = "health_authority_officer") -> Dict[str, Any]:
         """Save raw user CSV, compute SHA-256 hash, log in ledger as user_supplied, and map records."""
@@ -480,6 +564,18 @@ class CaseFileService:
         errors: List[str] = []
         missing: List[str] = []
 
+        dataset_id = area_sec.get("population_register_sha256")
+        if dataset_id:
+            register = self.population_registers(case_id).get(dataset_id)
+            dimensions = ", ".join(register["missing_dimensions"])
+            errors.append(
+                f"The registered source is available for demographic reconstruction. Execution is blocked until the required "
+                f"population assumptions have been reviewed. Unavailable dimensions: {dimensions}."
+            )
+            return {"case_id": case_id, "version": manifest.version, "ready_to_launch": False,
+                    "errors": errors, "missing_fields": [], "completeness": manifest.completeness,
+                    "compiled_region_dir": None}
+
         areas_list = area_sec.get("areas") or []
         tot_pop = int(area_sec.get("total_population") or 0)
         if not areas_list:
@@ -497,111 +593,167 @@ class CaseFileService:
         if not dis_sec.get("target_r0"):
             missing.append("disease.target_r0")
 
-        # Server-side completeness over the 8 sections
+        # Server-side completeness over the 8 sections (require explicit is_complete, not mere non-empty dict)
         required_keys = ["area_population", "work_schools", "health_system", "disease", "behavior", "measures", "run_settings", "review"]
-        done_count = sum(1 for k in required_keys if secs.get(k, {}).get("is_complete") or bool(secs.get(k)))
+        done_count = sum(1 for k in required_keys if bool((secs.get(k) or {}).get("is_complete")))
         computed_completeness = round(done_count / len(required_keys), 3)
         manifest.completeness = computed_completeness
 
-        compiled_dir = self._get_case_dir(case_id) / "compiled_region"
-        compiled_dir.mkdir(parents=True, exist_ok=True)
+        snapshot_root = self._get_case_dir(case_id) / "snapshots"
+        snapshot_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=snapshot_root) as temporary:
+            compiled_dir = Path(temporary) / "region"
+            compiled_dir.mkdir()
+            if areas_list:
+                import csv as _csv
+                import shutil as _shutil
+                from episwarm.service.config import REGIONS_DIR as _REGIONS_DIR
 
-        if areas_list:
-            area_rows = []
-            for idx_a, a in enumerate(areas_list):
-                aid = str(a.get("id") or f"A{idx_a+1:02d}")
-                pop_v = max(1, int(a.get("population") or 1000))
-                area_rows.append({
-                    "area_id": aid,
-                    "name": str(a.get("name") or aid),
-                    "level": str(area_sec.get("admin_level_name") or "district"),
-                    "parent_id": str(area_sec.get("region_name") or case_id),
-                    "population": pop_v,
-                    "households": max(1, int(pop_v / 2.5)),
-                    "lat": float(a.get("lat", 51.5 + idx_a * 0.02)),
-                    "lon": float(a.get("lon", -0.1 + idx_a * 0.02)),
-                    "status": "user_supplied",
-                })
-            pd.DataFrame(area_rows).to_csv(compiled_dir / "areas.csv", index=False)
+                ref_region_id = str(area_sec.get("region_id") or "")
+                ref_dir = (_REGIONS_DIR / ref_region_id) if ref_region_id else None
+                used_verified_pack = False
+                if ref_dir and ref_dir.exists() and (ref_dir / "areas.csv").exists():
+                    with (ref_dir / "areas.csv").open(encoding="utf-8-sig", newline="") as _stream:
+                        ref_pops = {r["area_id"]: int(r["population"]) for r in _csv.DictReader(_stream)}
+                    case_pops = {str(a.get("id")): int(a.get("population") or 0) for a in areas_list}
+                    if case_pops == ref_pops:
+                        for fname in (
+                            "areas.csv",
+                            "age_structure.csv",
+                            "commute_od.csv",
+                            "contacts.csv",
+                            "observed_cases.csv",
+                            "policy_mapping.yaml",
+                            "policy_timeline.csv",
+                            "positives_by_borough.csv",
+                            "region.yaml",
+                        ):
+                            src_f = ref_dir / fname
+                            if src_f.exists():
+                                _shutil.copy2(src_f, compiled_dir / fname)
+                        used_verified_pack = True
 
-            age_dist = area_sec.get("age_distribution") or {"0-19": 0.22, "20-64": 0.63, "65+": 0.15}
-            age_rows = []
-            for a_r in area_rows:
-                for band, sh in age_dist.items():
-                    age_rows.append({
-                        "area_id": a_r["area_id"],
-                        "sex": "all",
-                        "age_band": str(band),
-                        "share": float(sh),
-                        "status": "user_supplied" if area_sec.get("age_distribution") else "assumed",
+                area_rows = []
+                for idx_a, a in enumerate(areas_list):
+                    aid = str(a.get("id") or f"A{idx_a+1:02d}")
+                    pop_v = max(1, int(a.get("population") or 1000))
+                    area_rows.append({
+                        "area_id": aid,
+                        "name": str(a.get("name") or aid),
+                        "level": str(area_sec.get("admin_level_name") or "district"),
+                        "parent_id": str(area_sec.get("region_name") or case_id),
+                        "population": pop_v,
+                        "households": int(a.get("households") or max(1, int(pop_v / 2.5))),
+                        "lat": float(a.get("lat", 51.5 + idx_a * 0.02)),
+                        "lon": float(a.get("lon", -0.1 + idx_a * 0.02)),
+                        "status": "real" if used_verified_pack else "user_supplied",
                     })
-            pd.DataFrame(age_rows).to_csv(compiled_dir / "age_structure.csv", index=False)
+                if not used_verified_pack:
+                    pd.DataFrame(area_rows).to_csv(compiled_dir / "areas.csv", index=False)
 
-            # Compile healthcare capacity into resources.csv
-            hospitals = health_sec.get("hospitals") or []
-            res_rows = []
-            if hospitals:
-                for idx_h, h in enumerate(hospitals):
-                    aid = area_rows[idx_h % len(area_rows)]["area_id"]
-                    if int(h.get("acute_beds", 0)) > 0:
-                        res_rows.append({"area_id": aid, "resource_id": "res_bed", "nominal": float(h["acute_beds"]), "status": "user_supplied"})
-                    if int(h.get("icu_beds", 0)) > 0:
-                        res_rows.append({"area_id": aid, "resource_id": "res_support", "nominal": float(h["icu_beds"]), "status": "user_supplied"})
-            elif acute_beds > 0 or icu_beds > 0:
-                tot_a_pop = sum(r["population"] for r in area_rows)
+                    age_dist = area_sec.get("age_distribution") or {"0-19": 0.22, "20-64": 0.63, "65+": 0.15}
+                    age_rows = []
+                    for a_r in area_rows:
+                        for band, sh in age_dist.items():
+                            age_rows.append({
+                                "area_id": a_r["area_id"],
+                                "sex": "all",
+                                "age_band": str(band),
+                                "share": float(sh),
+                                "status": "user_supplied" if area_sec.get("age_distribution") else "assumed",
+                            })
+                    pd.DataFrame(age_rows).to_csv(compiled_dir / "age_structure.csv", index=False)
+
+                # Compile healthcare capacity into resources.csv
+                hospitals = health_sec.get("hospitals") or []
+                res_rows = []
+                if hospitals:
+                    for idx_h, h in enumerate(hospitals):
+                        aid = area_rows[idx_h % len(area_rows)]["area_id"]
+                        if int(h.get("acute_beds", 0)) > 0:
+                            res_rows.append({"area_id": aid, "resource_id": "res_bed", "nominal": float(h["acute_beds"]), "status": "user_supplied"})
+                        if int(h.get("icu_beds", 0)) > 0:
+                            res_rows.append({"area_id": aid, "resource_id": "res_support", "nominal": float(h["icu_beds"]), "status": "user_supplied"})
+                elif acute_beds > 0 or icu_beds > 0:
+                    tot_a_pop = sum(r["population"] for r in area_rows)
+                    for r in area_rows:
+                        frac = r["population"] / max(1, tot_a_pop)
+                        if acute_beds > 0:
+                            res_rows.append({"area_id": r["area_id"], "resource_id": "res_bed", "nominal": round(acute_beds * frac, 1), "status": "user_supplied"})
+                        if icu_beds > 0:
+                            res_rows.append({"area_id": r["area_id"], "resource_id": "res_support", "nominal": round(icu_beds * frac, 1), "status": "user_supplied"})
+                if res_rows:
+                    pd.DataFrame(res_rows).to_csv(compiled_dir / "resources.csv", index=False)
+
+                # Compile venues.csv
+                v_rows = []
                 for r in area_rows:
-                    frac = r["population"] / max(1, tot_a_pop)
-                    if acute_beds > 0:
-                        res_rows.append({"area_id": r["area_id"], "resource_id": "res_bed", "nominal": round(acute_beds * frac, 1), "status": "user_supplied"})
-                    if icu_beds > 0:
-                        res_rows.append({"area_id": r["area_id"], "resource_id": "res_support", "nominal": round(icu_beds * frac, 1), "status": "user_supplied"})
-            if res_rows:
-                pd.DataFrame(res_rows).to_csv(compiled_dir / "resources.csv", index=False)
+                    for sc in (work_sec.get("schools") or []):
+                        v_rows.append({"area_id": r["area_id"], "venue_type": "school", "count": 2, "mean_size": float(sc.get("capacity", 400)) / max(1, len(area_rows) * 2)})
+                    for wp in (work_sec.get("workplaces") or []):
+                        v_rows.append({"area_id": r["area_id"], "venue_type": "workplace", "count": 5, "mean_size": float(wp.get("capacity", 500)) / max(1, len(area_rows) * 5)})
+                if v_rows:
+                    pd.DataFrame(v_rows).to_csv(compiled_dir / "venues.csv", index=False)
 
-            # Compile venues.csv
-            v_rows = []
-            for r in area_rows:
-                for sc in (work_sec.get("schools") or []):
-                    v_rows.append({"area_id": r["area_id"], "venue_type": "school", "count": 2, "mean_size": float(sc.get("capacity", 400)) / max(1, len(area_rows) * 2)})
-                for wp in (work_sec.get("workplaces") or []):
-                    v_rows.append({"area_id": r["area_id"], "venue_type": "workplace", "count": 5, "mean_size": float(wp.get("capacity", 500)) / max(1, len(area_rows) * 5)})
-            if v_rows:
-                pd.DataFrame(v_rows).to_csv(compiled_dir / "venues.csv", index=False)
+                if not used_verified_pack:
+                    region_meta = {"meta": {
+                        "name": str(area_sec.get("region_name") or manifest.title),
+                        "area_levels": [str(area_sec.get("admin_level_name") or "district")],
+                        "country_iso": str(area_sec.get("country_iso") or "XX"),
+                        "data_year": int(area_sec.get("data_year") or 2025),
+                        "data_level": "L1",
+                        "notes": f"Compiled from {case_id}. Missing household, age or coordinate inputs may be synthesized.",
+                    }}
+                    (compiled_dir / "region.yaml").write_text(yaml.safe_dump(region_meta), encoding="utf-8")
 
-            region_meta = {
-                "name": str(area_sec.get("region_name") or manifest.title),
-                "country_iso": "XX",
-                "data_year": 2025,
-                "data_level": "L1",
-                "provenance": {
-                    "source": f"CaseFile:{case_id}",
-                    "status": "synthetic" if manifest.is_demo else "user_supplied",
+            report = {
+                "case_id": case_id,
+                "version": manifest.version,
+                "completeness": computed_completeness,
+                "ready_to_launch": len(errors) == 0 and len(missing) == 0,
+                "errors": errors,
+                "missing_fields": missing,
+                "has_region": bool(areas_list),
+                "synthetic": manifest.is_demo,
+                "population_provenance": area_sec.get("demographic_dataset"),
+                "disease_overrides": {
+                    "preset_id": dis_sec.get("preset_id", "respiratory_generic"),
+                    "r0": dis_sec.get("target_r0"),
+                    "incubation_mean_days": dis_sec.get("incubation_mean_days"),
+                    "infectious_mean_days": dis_sec.get("infectious_mean_days"),
+                },
+                "scenario_overrides": {
+                    "behavior_mode": beh_sec.get("behavior_mode"),
+                    "scale_agents": run_sec.get("scale_agents"),
+                    "horizon_days": run_sec.get("horizon_days"),
+                    "random_seed": run_sec.get("seed"),
+                    "interventions": meas_sec.get("timeline", []),
                 },
             }
-            (compiled_dir / "region.yaml").write_text(yaml.safe_dump(region_meta), encoding="utf-8")
 
-        self._save_case_file(manifest)
+            report["region_files"] = {f.name: hashlib.sha256(f.read_bytes()).hexdigest()
+                                      for f in sorted(compiled_dir.iterdir())}
+            payload = json.dumps(report, sort_keys=True, allow_nan=False).encode()
+            digest = hashlib.sha256(payload).hexdigest()
+            destination = snapshot_root / digest
+            (Path(temporary) / "snapshot.json").write_bytes(payload)
+            try:
+                Path(temporary).rename(destination)
+            except OSError:
+                if not destination.is_dir():
+                    raise
+        return self.load_snapshot(case_id, digest)
 
-        return {
-            "case_id": case_id,
-            "version": manifest.version,
-            "completeness": computed_completeness,
-            "ready_to_launch": len(errors) == 0 and len(missing) == 0,
-            "errors": errors,
-            "missing_fields": missing,
-            "compiled_region_dir": str(compiled_dir) if areas_list else None,
-            "disease_overrides": {
-                "preset_id": dis_sec.get("preset_id", "respiratory_generic"),
-                "r0": dis_sec.get("target_r0"),
-                "incubation_mean_days": dis_sec.get("incubation_mean_days"),
-                "infectious_mean_days": dis_sec.get("infectious_mean_days"),
-            },
-            "scenario_overrides": {
-                "behavior_mode": beh_sec.get("behavior_mode"),
-                "scale_agents": run_sec.get("scale_agents"),
-                "horizon_days": run_sec.get("horizon_days"),
-                "random_seed": run_sec.get("seed"),
-                "interventions": meas_sec.get("timeline", []),
-            },
-        }
-
+    def load_snapshot(self, case_id: str, digest: str) -> Dict[str, Any]:
+        if not re.fullmatch(r"[a-f0-9]{64}", digest) or Path(case_id).name != case_id or case_id in (".", ".."):
+            raise ValueError("Invalid case snapshot identifier")
+        directory = self._get_case_dir(case_id) / "snapshots" / digest
+        payload = (directory / "snapshot.json").read_bytes()
+        if hashlib.sha256(payload).hexdigest() != digest:
+            raise ValueError("Case snapshot digest mismatch")
+        report = json.loads(payload)
+        region = directory / "region"
+        checksums = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in region.iterdir()}
+        if report["case_id"] != case_id or checksums != report["region_files"]:
+            raise ValueError("Case snapshot region or identity mismatch")
+        return {**report, "snapshot_sha256": digest, "compiled_region_dir": str(region) if report["has_region"] else None}

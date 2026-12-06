@@ -74,3 +74,8 @@ skills-lock.json
 docs/transcripts/
 
 case_files/case_[0-9]*/
+
+# Local content-addressed case inputs may contain user data
+/case_files/*/snapshots/
+quarantine/case_files_archive/
+EpiSwarm_*.zip

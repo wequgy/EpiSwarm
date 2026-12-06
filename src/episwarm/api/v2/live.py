@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import JSONResponse
@@ -11,12 +12,13 @@ from pydantic import BaseModel
 from episwarm.api.v1.runs import job_manager
 from episwarm.packs.completeness import get_region_completeness, list_valid_pack_ids
 from episwarm.packs.scenario import InterventionAction
-from episwarm.service.config import LIMITS
+from episwarm.service.config import LIMITS, RUNS_DIR
 from episwarm.service.estimator import ResourceEstimate, ResourceEstimator
 from episwarm.service.live import LiveDayFrame, LiveRun
 from episwarm.service.models import JobRecord, RunCreateRequest
 from episwarm.service.parameters import ParameterDescriptor, ParameterRegistryService
 from episwarm.service.runner import RunRunner, RunnerState, runner_registry
+from episwarm.service.day_journal import DayCommitError, RunDayJournal
 
 router = APIRouter(prefix="/v2", tags=["Live Simulation v2"])
 registry_service = ParameterRegistryService()
@@ -60,6 +62,14 @@ def llm_preflight(
 def list_parameters() -> List[ParameterDescriptor]:
     """Retrieve registry schema of all customizable simulation parameters."""
     return registry_service.list_parameters()
+
+
+@router.get("/llm/quota")
+def get_decision_quota() -> Dict[str, Any]:
+    """Read the local decision gateway's quota ledger without contacting Gemini."""
+    from episwarm.ai.project_quota import ProjectQuota
+
+    return ProjectQuota.configured().status()
 
 
 @router.get("/runs/estimate", response_model=ResourceEstimate)
@@ -108,6 +118,19 @@ def compile_case_file_endpoint(case_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+@router.post("/runs/review")
+def review_execution_inputs(req: RunCreateRequest) -> Dict[str, Any]:
+    from episwarm.service.run_inputs import prepare_inputs
+    try:
+        _, record = prepare_inputs(req)
+    except (FileNotFoundError, ValueError, KeyError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    estimate = ResourceEstimator.estimate(scale_agents=record["scale_agents"], horizon_days=record["horizon_days"],
+                                         n_replicates=req.n_replicates, behavior_mode=record["behavior_mode"],
+                                         llm_deep_agents=req.llm_deep_agents)
+    return {**record, "execution_sha256": req.execution_sha256, "estimate": estimate}
+
+
 @router.post("/runs", response_model=JobRecord, status_code=status.HTTP_201_CREATED)
 def create_and_start_run(req: RunCreateRequest):
     """Validate pack IDs, preflight LLM connectivity when needed, create RunRunner, and auto-start."""
@@ -152,25 +175,13 @@ def create_and_start_run(req: RunCreateRequest):
             },
         )
 
-    # Resolve effective behavior_mode: request override -> scenario pack -> 'rule'
-    effective_bm = req.behavior_mode
-    bm_source = "request"
-    if effective_bm is None:
-        try:
-            import yaml
-            from episwarm.packs.completeness import SCENARIOS_DIR
-            s_path = SCENARIOS_DIR / f"{req.scenario_id}.yaml"
-            if s_path.exists():
-                s_data = yaml.safe_load(s_path.read_text(encoding="utf-8")) or {}
-                if s_data.get("behavior_mode"):
-                    effective_bm = str(s_data["behavior_mode"])
-                    bm_source = "scenario"
-        except Exception:
-            pass
-        if effective_bm is None:
-            effective_bm = "rule"
-            bm_source = "default"
-
+    if req.allow_degrade:
+        raise HTTPException(422, "A launched run must retain its configured decision provider")
+    reviewed = review_execution_inputs(req)
+    if reviewed["launch_blockers"]:
+        raise HTTPException(422, " ".join(reviewed["launch_blockers"]))
+    effective_bm = reviewed["behavior_mode"]
+    bm_source = reviewed["behavior_mode_source"]
     if effective_bm not in ("rule", "none") and not req.use_mock:
         try:
             from episwarm.service.llm_preflight import run_preflight
@@ -189,8 +200,8 @@ def create_and_start_run(req: RunCreateRequest):
                         "preflight": pf,
                     },
                 )
-        except ImportError:
-            pass
+        except ImportError as exc:
+            raise HTTPException(503, "Decision provider preflight unavailable") from exc
 
     job_rec = job_manager.submit_job(req, auto_play=True)
     job_rec.behavior_mode_effective = effective_bm
@@ -198,17 +209,42 @@ def create_and_start_run(req: RunCreateRequest):
     return job_rec
 
 
+def _population_from_manifest(execution_sha256: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not execution_sha256:
+        return None
+    from episwarm.service.run_inputs import read_input_manifest
+
+    try:
+        _, record = read_input_manifest(execution_sha256)
+    except (ValueError, OSError):
+        return None
+    population = record.get("population") if record.get("schema_version") == 3 else None
+    if not isinstance(population, dict):
+        return None
+    return {
+        **population,
+        "method": "area_proportional_synthetic_sample",
+        "outcome_basis": "simulated_agents",
+    }
+
+
 @router.get("/runs/{job_id}/state")
 def get_run_state(job_id: str) -> Dict[str, Any]:
     """Return authoritative server-owned state for job_id."""
     runner = runner_registry.get(job_id)
     if runner is not None:
-        return runner.get_state_payload()
+        return {**runner.get_state_payload(),
+                "run_population": _population_from_manifest(runner.req.execution_sha256)}
     job = job_manager.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Run '{job_id}' not found.")
+    atomic_storage = bool(job.request.execution_sha256 and (RUNS_DIR / job_id / RunDayJournal.FILE_NAME).exists())
     return {
         "job_id": job.job_id,
+        "atomic_day_storage": atomic_storage,
+        "checkpoint_day": job.current_day if atomic_storage and job.current_day >= 0 else None,
+        "execution_sha256": job.request.execution_sha256,
+        "run_population": _population_from_manifest(job.request.execution_sha256),
         "state": job.status.value.lower(),
         "reason": job.error or job.status.value,
         "current_day": job.current_day,
@@ -227,8 +263,36 @@ def get_run_frames(job_id: str, since: int = Query(default=0, ge=0)) -> List[Liv
     """Return persisted frames with day >= since."""
     runner = runner_registry.get(job_id)
     if runner is not None:
-        return runner.get_frames_since(since)
-    raise HTTPException(status_code=404, detail=f"Runner for '{job_id}' not found.")
+        frames = runner.get_frames_since(since)
+        if any(frame.job_id != job_id for frame in frames):
+            raise HTTPException(409, "Frame identity mismatch")
+        return frames
+    job = job_manager.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Unknown job")
+    directory = RUNS_DIR / job_id
+    journal = RunDayJournal(directory, job_id, job.request.execution_sha256 or "")
+    if journal.path.exists():
+        try:
+            frames = [LiveDayFrame.model_validate_json(frame) for frame in journal.frame_bytes(since)]
+        except (DayCommitError, sqlite3.Error) as exc:
+            raise HTTPException(409, "Committed telemetry could not be verified") from exc
+        if any(frame.job_id != job_id for frame in frames):
+            raise HTTPException(409, "Frame identity mismatch")
+        return frames
+    path = directory / "frames.jsonl"
+    if not path.exists():
+        raise HTTPException(404, "No persisted telemetry for this job")
+    frames = []
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if line.strip():
+                frame = LiveDayFrame.model_validate_json(line)
+                if frame.job_id != job_id:
+                    raise HTTPException(409, "Frame identity mismatch")
+                if frame.day >= since:
+                    frames.append(frame)
+    return frames
 
 
 @router.post("/runs/{job_id}/pause")
@@ -244,7 +308,10 @@ def pause_run(job_id: str) -> Dict[str, Any]:
 def resume_run(job_id: str) -> Dict[str, Any]:
     runner = runner_registry.get(job_id)
     if not runner:
-        raise HTTPException(status_code=404, detail=f"Runner for '{job_id}' not found.")
+        try:
+            runner = job_manager.resume_interrupted(job_id)
+        except DayCommitError as exc:
+            raise HTTPException(409, str(exc)) from exc
     runner.resume()
     return runner.get_state_payload()
 
@@ -286,8 +353,7 @@ def continue_run_in_rule_mode(job_id: str) -> Dict[str, Any]:
     runner = runner_registry.get(job_id)
     if not runner:
         raise HTTPException(status_code=404, detail=f"Runner for '{job_id}' not found.")
-    runner.continue_in_rule_mode()
-    return runner.get_state_payload()
+    raise HTTPException(409, "Retry with the configured decision provider")
 
 
 # ==============================================================================
@@ -307,7 +373,10 @@ class BranchRequest(BaseModel):
 @router.post("/runs/{job_id}/inject")
 def inject_live_intervention(job_id: str, req: InjectRequest) -> Dict[str, Any]:
     live_run = get_or_create_live_run(job_id)
-    record = live_run.inject_intervention(req.action)
+    try:
+        record = live_run.inject_intervention(req.action)
+    except DayCommitError as exc:
+        raise HTTPException(409, str(exc)) from exc
     return {"status": "injected", "record": record}
 
 
@@ -339,15 +408,15 @@ async def live_simulation_ws(websocket: WebSocket, job_id: str, since: int = 0):
 
     runner = runner_registry.get(job_id)
     if runner is None:
-        job = job_manager.get_job(job_id)
-        if not job:
-            await websocket.send_json({"type": "error", "message": f"Run '{job_id}' not found."})
-            await websocket.close()
-            return
-        # If a job exists in DB without a live runner (e.g. after server restart), create one
-        runner = RunRunner(job_id=job_id, req=job.request)
-        runner_registry.register(runner)
-        runner.start(auto_play=False)
+        try:
+            state = get_run_state(job_id)
+            await websocket.send_json({"type": "state", **state})
+            frames = get_run_frames(job_id, max(0, since))
+            await websocket.send_json({"type": "history", "frames": [frame.model_dump() for frame in frames]})
+        except HTTPException as exc:
+            await websocket.send_json({"type": "error", "message": exc.detail})
+        await websocket.close()
+        return
 
     loop = asyncio.get_running_loop()
     q: asyncio.Queue = asyncio.Queue()
@@ -399,7 +468,7 @@ async def live_simulation_ws(websocket: WebSocket, job_id: str, since: int = 0):
             elif cmd_type == "retry":
                 runner.resume()
             elif cmd_type == "continue_rule":
-                runner.continue_in_rule_mode()
+                await websocket.send_json({"type": "error", "message": "Retry with the configured decision provider"})
             elif cmd_type == "inject" and runner.live_run is not None:
                 action = InterventionAction(**data.get("action", {}))
                 rec = runner.live_run.inject_intervention(action)

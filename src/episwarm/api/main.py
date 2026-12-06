@@ -137,15 +137,8 @@ def list_scenarios() -> List[Dict[str, Any]]:
 
 @app.get("/api/validation-card")
 def get_validation_card() -> Dict[str, Any]:
-    card_path = Path("docs/validation/VALIDATION_CARD.json")
-    if not card_path.exists():
-        return {
-            "status": "UNCALIBRATED",
-            "message": "No verified empirical validation card currently exists. Previous benchmark was quarantined per audit findings X1-X7.",
-            "targets": {}
-        }
-    with open(card_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    from episwarm.service.trust import TrustService
+    return TrustService().get_validation_card()
 
 
 @app.get("/api/history")

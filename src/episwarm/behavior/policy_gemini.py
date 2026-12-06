@@ -8,6 +8,8 @@ import requests
 from typing import Dict, List, Optional, Tuple
 
 from episwarm.ai.config import LLMConfig
+from episwarm.ai.gemini_transport import dispatch
+from episwarm.ai.project_quota import ProjectQuota
 from episwarm.packs.behavior import DecisionQuestion
 from episwarm.behavior.buckets import AgentBucket, SituationBucket
 from episwarm.behavior.policy_base import DecisionPolicy
@@ -147,18 +149,20 @@ class GeminiPolicy(DecisionPolicy):
             f"}}"
         )
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         payload = {
             "contents": [{"parts": [{"text": prompt_text}]}],
             "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}
         }
 
         try:
-            resp = requests.post(
-                url,
-                json=payload,
-                headers={"Content-Type": "application/json"},
-                timeout=10
+            resp = dispatch(
+                ProjectQuota.configured(), len(prompt_text.encode("utf-8")) // 4 + 1024,
+                lambda: requests.post(
+                    url, json=payload,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
+                    timeout=10,
+                ),
             )
             if resp.status_code == 200:
                 self.model_calls_count += 1

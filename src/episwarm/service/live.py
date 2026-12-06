@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import pickle
 import time
 from datetime import datetime, timedelta
@@ -20,6 +22,7 @@ from episwarm.packs.disease import DiseasePack
 from episwarm.packs.scenario import InterventionAction, ScenarioPack
 from episwarm.population.build import PopulationSoA
 from episwarm.service.config import RUNS_DIR
+from episwarm.service.day_journal import DayCommitError, RunDayJournal
 
 
 class LiveDayFrame(BaseModel):
@@ -35,8 +38,11 @@ class LiveDayFrame(BaseModel):
     global_counts: Dict[str, int] = Field(default_factory=dict)
     area_metrics: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     hospital_status: Optional[Dict[str, Dict[str, Any]]] = None
+    active_infectious_agents: Optional[int] = None
+    exposure_growth_ratio: Optional[float] = None
+    exposure_window_days: Optional[int] = None
     effective_r: Optional[float] = None
-    effective_r_status: str = "estimated"
+    effective_r_status: str = "unavailable"
     cumulative_deaths: int = 0
     active_measures: List[str] = Field(default_factory=list)
     narrative_events: List[Dict[str, str]] = Field(default_factory=list)
@@ -127,10 +133,7 @@ class LiveRun:
         self._capacity_by_category = self._load_region_capacity()
         self._commute_od = self._load_commute_od()
 
-        # Generation interval for empirical R_eff estimation
-        inc_days = float(getattr(disease_pack.transmission, "incubation_days", None) or 3.5)
-        inf_days = float(getattr(disease_pack.transmission, "infectious_days", None) or 5.0)
-        self._gen_interval_days = max(2, int(round(inc_days + 0.5 * inf_days)))
+        self._exposure_window_days = 5
 
         # Persistence files
         self.frames_jsonl_file = self.storage_dir / "frames.jsonl"
@@ -138,44 +141,80 @@ class LiveRun:
         self.frames_file = self.storage_dir / "frames.json"
         self.checkpoint_file = self.storage_dir / "latest_checkpoint.pkl"
 
-        if self.frames_jsonl_file.exists():
+        self.journal = None
+        self._journal_generation = None
+        self._checkpoint_bytes = None
+        digest = self.config_provenance.get("execution_sha256")
+        journal_path = self.storage_dir / RunDayJournal.FILE_NAME
+        has_legacy = self.frames_jsonl_file.exists() or self.frames_file.exists() or self.checkpoint_file.exists()
+        if journal_path.exists() or (digest and not has_legacy):
+            if not digest:
+                raise DayCommitError("The existing day journal requires its execution manifest")
+            self.journal = RunDayJournal(self.storage_dir, self.job_id, digest)
+            self._journal_generation = self.journal.claim()
+            artifacts, checkpoint_blob = self.journal.recover()
+            self.frames = [LiveDayFrame.model_validate_json(frame) for frame in artifacts]
+            if checkpoint_blob is not None:
+                loaded = pickle.loads(checkpoint_blob)
+                if not isinstance(loaded, SimulationCheckpoint) or not self.frames or self.frames[-1].day != loaded.day:
+                    raise DayCommitError("Committed checkpoint and frame day do not agree")
+                self.checkpoint = loaded
+                self._checkpoint_bytes = checkpoint_blob
+                self.current_day = loaded.day
+
+        if self.journal is None and self.frames_jsonl_file.exists():
             try:
                 with open(self.frames_jsonl_file, "r", encoding="utf-8") as f:
                     self.frames = [LiveDayFrame.model_validate_json(line) for line in f if line.strip()]
                 if self.frames:
                     self.current_day = self.frames[-1].day
-                    self._daily_new_infections_history = [
-                        sum(m.get("new_infections_today", 0) for m in fr.area_metrics.values())
-                        for fr in self.frames
-                    ]
-            except Exception:
-                pass
-        elif self.frames_file.exists():
+            except Exception as exc:
+                raise ValueError(f"Cannot recover recorded state for {self.job_id}") from exc
+        elif self.journal is None and self.frames_file.exists():
             try:
                 with open(self.frames_file, "r", encoding="utf-8") as f:
                     f_data = json.load(f)
                 self.frames = [LiveDayFrame.model_validate(item) for item in f_data]
                 if self.frames:
                     self.current_day = self.frames[-1].day
-            except Exception:
-                pass
+            except Exception as exc:
+                raise ValueError(f"Cannot recover recorded state for {self.job_id}") from exc
 
-        if self.checkpoint_file.exists():
+        if self.frames:
+            days = [frame.day for frame in self.frames]
+            if days != list(range(days[0], days[-1] + 1)) or any(frame.job_id != self.job_id for frame in self.frames):
+                raise ValueError(f"Invalid frame identity or sequence for {self.job_id}")
+            self._daily_new_infections_history = [
+                sum(m.get("new_infections_today", 0) for m in frame.area_metrics.values())
+                for frame in self.frames
+            ]
+
+        if self.journal is None and self.checkpoint_file.exists():
             try:
                 with open(self.checkpoint_file, "rb") as f:
                     self.checkpoint = pickle.load(f)
-                if self.checkpoint is not None and hasattr(self.checkpoint, "day"):
-                    self.current_day = self.checkpoint.day
-            except Exception:
-                pass
+                if not isinstance(self.checkpoint, SimulationCheckpoint):
+                    raise ValueError("Invalid checkpoint type")
+                if self.frames and self.current_day != self.checkpoint.day:
+                    raise ValueError("Checkpoint and frame log end on different days")
+                self.current_day = self.checkpoint.day
+            except Exception as exc:
+                raise ValueError(f"Cannot recover recorded state for {self.job_id}") from exc
+
+        if self.frames and self.current_day < self.horizon_days - 1 and self.checkpoint is None:
+            raise ValueError(f"Cannot recover unfinished run {self.job_id} without a checkpoint")
 
         if self.current_day >= self.horizon_days - 1:
             self.is_completed = True
 
         # Initialize persistent SimulationSession (one-time setup)
         self.session: Optional[SimulationSession] = None
-        if not self.is_completed:
-            self.session = self._create_session(checkpoint=self.checkpoint)
+        if not self.is_completed or self.journal is not None:
+            self.session = self._create_session(
+                checkpoint=pickle.loads(self._checkpoint_bytes) if self._checkpoint_bytes else self.checkpoint
+            )
+        if self.journal is not None and self._checkpoint_bytes is None:
+            self._checkpoint_bytes = pickle.dumps(self.session.build_checkpoint(-1), protocol=pickle.HIGHEST_PROTOCOL)
 
     def _create_session(self, checkpoint: Optional[SimulationCheckpoint] = None) -> SimulationSession:
         from episwarm.engine.resources import RegionalResourceSystem
@@ -273,6 +312,9 @@ class LiveRun:
         if self.is_completed or self.session is None:
             return []
 
+        if self.journal is not None:
+            return self._step_committed(n_days, execution_state)
+
         start_day = self.session.next_day
         if start_day >= self.horizon_days:
             self.is_completed = True
@@ -320,10 +362,48 @@ class LiveRun:
         self._append_frames_to_disk(new_frames)
         return new_frames
 
+    def _step_committed(self, n_days: int, execution_state: Optional[str]) -> List[LiveDayFrame]:
+        new_frames = []
+        for _ in range(min(n_days, self.horizon_days - self.current_day - 1)):
+            day = self.current_day + 1
+            started = time.perf_counter()
+            history_size = len(self._daily_new_infections_history)
+            try:
+                with tempfile.TemporaryDirectory(prefix="pending-day-", dir=self.storage_dir, ignore_cleanup_errors=True) as stage:
+                    self.session.storage_dir = Path(stage)
+                    results = self.session.advance(n_days=1, save_checkpoint=True)
+                    checkpoint = results.checkpoint
+                    if checkpoint is None or checkpoint.day != day or results.current_day != day:
+                        raise DayCommitError("Session did not produce the next day checkpoint")
+                    elapsed = max(time.perf_counter() - started, 0.0001)
+                    frame = self._build_frame(
+                        results=results, day=day, wall_time_sec=elapsed,
+                        agent_days_per_sec=self.pop.n_agents / elapsed,
+                        backend_status=results.manifest.get("policy_backend", self.behavior_mode),
+                        execution_state=execution_state,
+                    )
+                    path = Path(stage) / "decisions" / f"day_{day}.jsonl"
+                    decisions = path.read_bytes() if path.exists() else b""
+                    checkpoint_blob = pickle.dumps(checkpoint, protocol=pickle.HIGHEST_PROTOCOL)
+                    self.journal.commit(self._journal_generation, day, frame.model_dump_json().encode(),
+                                        checkpoint_blob, decisions)
+            except Exception:
+                del self._daily_new_infections_history[history_size:]
+                # Rebuild from the last published state, never from a mutated failed day.
+                self.session = self._create_session(checkpoint=pickle.loads(self._checkpoint_bytes))
+                raise
+            self._checkpoint_bytes = checkpoint_blob
+            self.checkpoint = pickle.loads(checkpoint_blob)
+            self.frames.append(frame)
+            self.current_day = day
+            new_frames.append(frame)
+        self.is_completed = self.current_day == self.horizon_days - 1
+        return new_frames
+
     def pause(self) -> Optional[SimulationCheckpoint]:
         """Mark paused and persist checkpoint."""
         self.is_paused = True
-        if self.session is not None and self.current_day >= 0:
+        if self.journal is None and self.session is not None and self.current_day >= 0:
             self.checkpoint = self.session.build_checkpoint(self.current_day)
             self._save_checkpoint()
         return self.checkpoint
@@ -334,6 +414,8 @@ class LiveRun:
 
     def inject_intervention(self, action: InterventionAction) -> Dict[str, Any]:
         """Dynamically inject an intervention into the active session."""
+        if self.journal is not None:
+            raise DayCommitError("Live changes require a new reviewed run while atomic storage is active")
         if action.start_day <= self.current_day:
             action.start_day = self.current_day + 1
         if action.end_day <= action.start_day:
@@ -391,20 +473,15 @@ class LiveRun:
             branch_run.session = branch_run._create_session(checkpoint=cp)
         return branch_run
 
-    def _estimate_effective_r(self, min_cases: int = 10) -> tuple[Optional[float], str]:
-        """Estimate effective R from new infections over the disease pack generation interval."""
-        g = self._gen_interval_days
-        if len(self._daily_new_infections_history) <= g:
-            return None, "insufficient_data"
-        recent = sum(self._daily_new_infections_history[-g:])
-        lagged = (
-            sum(self._daily_new_infections_history[-(2 * g) : -g])
-            if len(self._daily_new_infections_history) >= 2 * g
-            else sum(self._daily_new_infections_history[:-g])
-        )
-        if lagged < min_cases or recent < min_cases:
-            return None, "insufficient_data"
-        return round(float(recent / lagged), 2), "estimated"
+    def _exposure_growth_ratio(self, min_cases: int = 10) -> Optional[float]:
+        """Compare two complete adjacent windows of recorded new exposures."""
+        days = self._exposure_window_days
+        history = self._daily_new_infections_history
+        if len(history) < 2 * days:
+            return None
+        previous = sum(history[-2 * days:-days])
+        current = sum(history[-days:])
+        return round(current / previous, 2) if min(previous, current) >= min_cases else None
 
     def _build_frame(
         self,
@@ -559,7 +636,8 @@ class LiveRun:
             "completed" if self.is_completed else ("paused" if self.is_paused else "running")
         )
 
-        r_eff, r_eff_status = self._estimate_effective_r()
+        infectious_states = [state.name for state in self.disease_pack.states if state.infectious]
+        active_count = sum(global_c[name] for name in infectious_states)
 
         return LiveDayFrame(
             job_id=self.job_id,
@@ -569,8 +647,9 @@ class LiveRun:
             global_counts=global_c,
             area_metrics=area_metrics,
             hospital_status=hosp_status,
-            effective_r=r_eff,
-            effective_r_status=r_eff_status,
+            active_infectious_agents=active_count,
+            exposure_growth_ratio=self._exposure_growth_ratio(),
+            exposure_window_days=self._exposure_window_days,
             cumulative_deaths=total_d,
             active_measures=[
                 iv.measure_type for iv in self.scenario_pack.interventions if iv.start_day <= day <= iv.end_day
@@ -590,9 +669,17 @@ class LiveRun:
         )
 
     def _save_checkpoint(self) -> None:
-        if self.checkpoint is not None:
-            with open(self.checkpoint_file, "wb") as f:
-                pickle.dump(self.checkpoint, f)
+        if self.journal is None and self.checkpoint is not None:
+            with tempfile.NamedTemporaryFile(dir=self.storage_dir, delete=False) as stream:
+                temporary = Path(stream.name)
+            try:
+                with temporary.open("wb") as stream:
+                    pickle.dump(self.checkpoint, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, self.checkpoint_file)
+            finally:
+                temporary.unlink(missing_ok=True)
 
     def _append_frames_to_disk(self, new_frames: List[LiveDayFrame]) -> None:
         if not new_frames:

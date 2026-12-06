@@ -1,0 +1,9 @@
+# Synthetic society and mobility assessment
+
+The current population builder composes households and attributes synthetic traits, schools, workplaces and related venue identifiers from available packs and fallback inputs. The 33-area reference pack contains a verified mid-2020 population and age register, derived household estimates, historical commuter inputs and documented gaps in venue and capacity evidence. The authority area-only register has no basis for assigning these other categories.
+
+ActivitySim is an open transport modelling framework, and its PopulationSim module supports controls at household and person levels across geographies. These are relevant references for richer schemas where valid controls and appropriate seed evidence exist. [ActivitySim documentation](https://activitysim.github.io/activitysim/v1.5.0/) · [PopulationSim configuration](https://github.com/ActivitySim/populationsim/blob/master/docs/application_configuration.rst)
+
+The England travel demand pipeline studied by Mahfouz and colleagues starts with a synthetic population and adds daily activity planning as a distinct stage. Its transport outputs and validation assumptions differ from a census register. This supports preserving a clear boundary between population intake and optional activity data. [England activity-based travel demand study](https://journals.sagepub.com/doi/10.1177/23998083251379620) · [Open-source implementation](https://github.com/Urban-Analytics-Technology-Platform/acbm)
+
+No external travel framework was added. A future aggregate activity adapter needs separately identified source years, coverage, geographic identifiers and transport data rights. Changes to the census register alone cannot satisfy those contracts. Preparedness applications can evaluate independently supplied aggregate demand and resource scenarios without adding detailed real-world dissemination modelling.

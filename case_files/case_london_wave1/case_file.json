@@ -4,8 +4,8 @@
   "description": "Calibrated 33-borough metropolitan model matched against PHE/ONS hospitalizations.",
   "author": "EpiSwarm Benchmark Suite",
   "created_at": 1794672157.2007535,
-  "updated_at": 1794672157.2143614,
-  "version": 1,
+  "updated_at": 1796560512.4857454,
+  "version": 4,
   "locked": false,
   "locked_run_id": null,
   "is_demo": true,
@@ -13,44 +13,295 @@
   "sections": {
     "area_population": {
       "region_name": "Greater London",
-      "country": "United Kingdom",
+      "country": "GBR",
       "admin_level_name": "Borough",
-      "total_population": 8982000,
+      "total_population": 9002488,
       "areas": [
         {
-          "id": "camden",
+          "id": "E09000007",
           "name": "Camden",
-          "population": 270000
+          "population": 279516,
+          "lat": 51.543049,
+          "lon": -0.16291,
+          "households": 114088
         },
         {
-          "id": "westminster",
-          "name": "Westminster",
-          "population": 260000
+          "id": "E09000001",
+          "name": "City of London",
+          "population": 10938,
+          "lat": 51.51564,
+          "lon": -0.09351,
+          "households": 4464
         },
         {
-          "id": "lambeth",
+          "id": "E09000012",
+          "name": "Hackney",
+          "population": 280941,
+          "lat": 51.55492,
+          "lon": -0.06045,
+          "households": 114669
+        },
+        {
+          "id": "E09000013",
+          "name": "Hammersmith and Fulham",
+          "population": 183544,
+          "lat": 51.487331,
+          "lon": -0.21735,
+          "households": 74915
+        },
+        {
+          "id": "E09000014",
+          "name": "Haringey",
+          "population": 266357,
+          "lat": 51.587711,
+          "lon": -0.1067,
+          "households": 108717
+        },
+        {
+          "id": "E09000019",
+          "name": "Islington",
+          "population": 248115,
+          "lat": 51.54546,
+          "lon": -0.10989,
+          "households": 101271
+        },
+        {
+          "id": "E09000020",
+          "name": "Kensington and Chelsea",
+          "population": 156864,
+          "lat": 51.496479,
+          "lon": -0.18977,
+          "households": 64026
+        },
+        {
+          "id": "E09000022",
           "name": "Lambeth",
-          "population": 320000
+          "population": 321813,
+          "lat": 51.464451,
+          "lon": -0.11385,
+          "households": 131352
         },
         {
-          "id": "southwark",
+          "id": "E09000023",
+          "name": "Lewisham",
+          "population": 305309,
+          "lat": 51.442299,
+          "lon": -0.01734,
+          "households": 124615
+        },
+        {
+          "id": "E09000025",
+          "name": "Newham",
+          "population": 355266,
+          "lat": 51.53149,
+          "lon": 0.027261,
+          "households": 145006
+        },
+        {
+          "id": "E09000028",
           "name": "Southwark",
-          "population": 310000
+          "population": 320017,
+          "lat": 51.465939,
+          "lon": -0.07308,
+          "households": 130619
         },
         {
-          "id": "tower_hamlets",
+          "id": "E09000030",
           "name": "Tower Hamlets",
-          "population": 310000
+          "population": 331969,
+          "lat": 51.515541,
+          "lon": -0.03647,
+          "households": 135497
+        },
+        {
+          "id": "E09000032",
+          "name": "Wandsworth",
+          "population": 329735,
+          "lat": 51.4524,
+          "lon": -0.20021,
+          "households": 134585
+        },
+        {
+          "id": "E09000033",
+          "name": "Westminster",
+          "population": 269848,
+          "lat": 51.512211,
+          "lon": -0.15295,
+          "households": 110142
+        },
+        {
+          "id": "E09000002",
+          "name": "Barking and Dagenham",
+          "population": 214107,
+          "lat": 51.545551,
+          "lon": 0.129479,
+          "households": 87390
+        },
+        {
+          "id": "E09000003",
+          "name": "Barnet",
+          "population": 399007,
+          "lat": 51.611069,
+          "lon": -0.21819,
+          "households": 162860
+        },
+        {
+          "id": "E09000004",
+          "name": "Bexley",
+          "population": 249301,
+          "lat": 51.458221,
+          "lon": 0.146212,
+          "households": 101755
+        },
+        {
+          "id": "E09000005",
+          "name": "Brent",
+          "population": 327753,
+          "lat": 51.564381,
+          "lon": -0.27568,
+          "households": 133776
+        },
+        {
+          "id": "E09000006",
+          "name": "Bromley",
+          "population": 332752,
+          "lat": 51.372662,
+          "lon": 0.039246,
+          "households": 135817
+        },
+        {
+          "id": "E09000008",
+          "name": "Croydon",
+          "population": 388563,
+          "lat": 51.365971,
+          "lon": -0.07761,
+          "households": 158597
+        },
+        {
+          "id": "E09000009",
+          "name": "Ealing",
+          "population": 340341,
+          "lat": 51.524422,
+          "lon": -0.3141,
+          "households": 138914
+        },
+        {
+          "id": "E09000010",
+          "name": "Enfield",
+          "population": 333587,
+          "lat": 51.648891,
+          "lon": -0.08144,
+          "households": 136157
+        },
+        {
+          "id": "E09000011",
+          "name": "Greenwich",
+          "population": 289034,
+          "lat": 51.46394,
+          "lon": 0.050093,
+          "households": 117973
+        },
+        {
+          "id": "E09000015",
+          "name": "Harrow",
+          "population": 252338,
+          "lat": 51.594669,
+          "lon": -0.33598,
+          "households": 102995
+        },
+        {
+          "id": "E09000016",
+          "name": "Havering",
+          "population": 260651,
+          "lat": 51.565189,
+          "lon": 0.235368,
+          "households": 106388
+        },
+        {
+          "id": "E09000017",
+          "name": "Hillingdon",
+          "population": 309014,
+          "lat": 51.53664,
+          "lon": -0.44182,
+          "households": 126128
+        },
+        {
+          "id": "E09000018",
+          "name": "Hounslow",
+          "population": 271767,
+          "lat": 51.462379,
+          "lon": -0.37855,
+          "households": 110925
+        },
+        {
+          "id": "E09000021",
+          "name": "Kingston upon Thames",
+          "population": 179142,
+          "lat": 51.39296,
+          "lon": -0.28367,
+          "households": 73119
+        },
+        {
+          "id": "E09000024",
+          "name": "Merton",
+          "population": 206453,
+          "lat": 51.41058,
+          "lon": -0.18868,
+          "households": 84266
+        },
+        {
+          "id": "E09000026",
+          "name": "Redbridge",
+          "population": 305658,
+          "lat": 51.58588,
+          "lon": 0.070085,
+          "households": 124758
+        },
+        {
+          "id": "E09000027",
+          "name": "Richmond upon Thames",
+          "population": 198141,
+          "lat": 51.44035,
+          "lon": -0.28914,
+          "households": 80873
+        },
+        {
+          "id": "E09000029",
+          "name": "Sutton",
+          "population": 207707,
+          "lat": 51.357552,
+          "lon": -0.17226,
+          "households": 84778
+        },
+        {
+          "id": "E09000031",
+          "name": "Waltham Forest",
+          "population": 276940,
+          "lat": 51.594608,
+          "lon": -0.0188,
+          "households": 113036
         }
       ],
       "age_distribution": {
-        "0-19": 0.23,
-        "20-64": 0.65,
-        "65+": 0.12
+        "0-4": 0.066182,
+        "5-17": 0.161266,
+        "18-64": 0.650536,
+        "65+": 0.122017
       },
       "density_sq_km": 5701.0,
       "boundary_type": "geojson",
-      "is_complete": true
+      "is_complete": true,
+      "region_id": "reference_london",
+      "demographic_dataset": {
+        "dataset_id": "ons_mid2020_london_mye2",
+        "source": "ONS Mid-2020 Population Estimates (MYE2)",
+        "source_date": "2020-06-30",
+        "version": "mid-2020 (2021 geography)",
+        "workbook_sha256": "fa1e002320e8aa93957f989c2c39b649b27e46b45e24c10c506779f88aaa77c7",
+        "areas_count": 33,
+        "area_age_cells": 132,
+        "area_age_sex_cells": 264
+      }
     },
     "work_schools": {
       "workplaces": [
@@ -93,14 +344,14 @@
           "icu_beds": 90
         }
       ],
-      "total_acute_beds": 2440,
-      "total_icu_beds": 226,
+      "total_acute_beds": 3675,
+      "total_icu_beds": 367,
       "non_outbreak_occupancy_pct": 0.85,
       "triage_transfer_enabled": true,
       "is_complete": true
     },
     "disease": {
-      "preset_id": "respiratory_generic",
+      "preset_id": "sars_cov_2_ancestral",
       "name": "SARS-CoV-2 (Ancestral Wildtype)",
       "target_r0": 2.5,
       "incubation_mean_days": 5.1,
@@ -111,13 +362,14 @@
       "is_complete": true
     },
     "behavior": {
-      "behavior_mode": "rule",
-      "initial_compliance_pct": 82.0,
+      "behavior_mode": "decision_model",
+      "initial_compliance_pct": 50,
       "compliance_fatigue_rate": 0.003,
       "rumor_adoption_rate": 0.05,
       "rumor_dispersion_rate": 0.03,
       "trust_in_authorities_pct": 74.0,
-      "is_complete": true
+      "is_complete": true,
+      "behavior_id": "default"
     },
     "measures": {
       "timeline": [
@@ -137,9 +389,9 @@
       "is_complete": true
     },
     "run_settings": {
-      "scale_agents": 5000,
-      "replicates": 3,
-      "horizon_days": 60,
+      "scale_agents": 50000,
+      "replicates": 1,
+      "horizon_days": 90,
       "seed": 42,
       "is_complete": true
     },
@@ -179,6 +431,667 @@
       "action": "CREATE_PRELOADED_DEMO",
       "details": {
         "name": "London Wave 1"
+      }
+    },
+    {
+      "timestamp": 1796404297.2098992,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796404305.984313,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796404315.711118,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796404416.3327312,
+      "user": "health_authority_officer",
+      "action": "LOCK_VERSION_FOR_RUN",
+      "details": {
+        "run_id": "job_25e43e0dcd1a",
+        "version": 1
+      }
+    },
+    {
+      "timestamp": 1796408021.352357,
+      "user": "health_authority_officer",
+      "action": "VERSION_BUMP",
+      "details": {
+        "new_version": 2,
+        "reason": "Edit on locked file"
+      }
+    },
+    {
+      "timestamp": 1796408021.352357,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796408022.7972763,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796428395.8872318,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796428397.7958748,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796428402.8626812,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796428404.7911017,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796434462.8060977,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796434464.5137408,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796434477.2492979,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796434480.3202336,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_RUN_SETTINGS",
+      "details": {
+        "keys_updated": [
+          "scale_agents",
+          "replicates",
+          "horizon_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796434486.3625758,
+      "user": "health_authority_officer",
+      "action": "LOCK_VERSION_FOR_RUN",
+      "details": {
+        "run_id": "job_9ac0f3fe1a35",
+        "version": 2
+      }
+    },
+    {
+      "timestamp": 1796434799.9153867,
+      "user": "health_authority_officer",
+      "action": "LOCK_VERSION_FOR_RUN",
+      "details": {
+        "run_id": "job_42ea09666219",
+        "version": 2
+      }
+    },
+    {
+      "timestamp": 1796540612.7541304,
+      "user": "health_authority_officer",
+      "action": "VERSION_BUMP",
+      "details": {
+        "new_version": 3,
+        "reason": "Edit on locked file"
+      }
+    },
+    {
+      "timestamp": 1796540612.7541304,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_DISEASE",
+      "details": {
+        "keys_updated": [
+          "preset_id",
+          "target_r0",
+          "incubation_mean_days",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540626.879717,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_HEALTH_SYSTEM",
+      "details": {
+        "keys_updated": [
+          "total_acute_beds",
+          "total_icu_beds",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540688.27784,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540688.4344668,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540689.0367703,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540689.3239055,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540694.1121664,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540695.246416,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796540793.1442297,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554090.962446,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_HEALTH_SYSTEM",
+      "details": {
+        "keys_updated": [
+          "total_acute_beds",
+          "total_icu_beds",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554092.238373,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_HEALTH_SYSTEM",
+      "details": {
+        "keys_updated": [
+          "total_acute_beds",
+          "total_icu_beds",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554092.9280636,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_HEALTH_SYSTEM",
+      "details": {
+        "keys_updated": [
+          "total_acute_beds",
+          "total_icu_beds",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554114.3180804,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_HEALTH_SYSTEM",
+      "details": {
+        "keys_updated": [
+          "total_acute_beds",
+          "total_icu_beds",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554138.5264373,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554139.0050986,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554139.2556882,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554139.8741412,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554140.0585518,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554140.3605428,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554140.7878356,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554141.1530867,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554329.4819324,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554330.0043192,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554330.4638221,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554330.8283858,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554331.9290907,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554332.2971447,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554332.6346622,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554333.1299412,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_BEHAVIOR",
+      "details": {
+        "keys_updated": [
+          "behavior_id",
+          "behavior_mode",
+          "initial_compliance_pct",
+          "rumor_adoption_rate",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554685.3980553,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796554689.5524957,
+      "user": "health_authority_officer",
+      "action": "UPDATE_SECTION_AREA_POPULATION",
+      "details": {
+        "keys_updated": [
+          "region_id",
+          "region_name",
+          "country",
+          "admin_level_name",
+          "total_population",
+          "is_complete"
+        ]
+      }
+    },
+    {
+      "timestamp": 1796560512.4857454,
+      "user": "antigravity_migration",
+      "action": "MIGRATE_LONDON_WAVE1_TO_33_BOROUGHS",
+      "details": {
+        "summary": "Replaced legacy 5-borough list (1,470,000) with verified 33-borough ONS Mid-2020 Greater London register (9,002,488; 132 age cells; 264 age-sex cells).",
+        "areas": 33,
+        "total_population": 9002488
       }
     }
   ],

@@ -94,6 +94,9 @@ export interface RunCard {
 }
 
 export interface RunCreateRequest {
+  case_id?: string;
+  execution_sha256?: string;
+  snapshot_sha256?: string;
   region_id?: string;
   disease_id?: string;
   scenario_id?: string;
@@ -145,6 +148,7 @@ export type RunnerStateName =
   | 'preparing'
   | 'running'
   | 'paused'
+  | 'interrupted'
   | 'completed'
   | 'failed'
   | 'stopped'
@@ -161,7 +165,20 @@ export interface DecisionSources {
   llm_latency_ms?: number;
 }
 
+export interface RunPopulation {
+  represented: number;
+  simulated: number;
+  areas: number;
+  sampling_ratio: number;
+  method: 'area_proportional_synthetic_sample';
+  outcome_basis: 'simulated_agents';
+}
+
 export interface RunnerStatePayload {
+  checkpoint_day?: number | null;
+  atomic_day_storage?: boolean;
+  backend_error_code?: string | null;
+  run_population?: RunPopulation | null;
   job_id: string;
   state: RunnerStateName;
   reason: string;
@@ -397,6 +414,9 @@ export interface LiveDayFrame {
     is_breached: boolean;
     unserved_today: number;
   }> | null;
+  active_infectious_agents?: number | null;
+  exposure_growth_ratio?: number | null;
+  exposure_window_days?: number | null;
   effective_r?: number | null;
   effective_r_status?: string;
   cumulative_deaths: number;
@@ -739,4 +759,23 @@ export interface InsightsOverviewResponse {
   equity: EquityResponse;
   why: WhyResponse;
   how_sure: HowSureResponse;
+}
+
+
+export interface AuthorityPopulationRegister {
+  dataset_sha256: string;
+  source_population: number;
+  areas: { id: string; name: string; population: number }[];
+  missing_dimensions: string[];
+  demographic_cells?: { area_id: string; age_band: string; sex?: string; population: number }[];
+  demographic_provenance?: { source: string; reference_date: string; source_sha256: string };
+  provenance: { source: string; reference_date: string; source_sha256: string };
+}
+
+export interface AuthorityPopulationSample {
+  sample_sha256: string;
+  dataset_sha256: string;
+  computational_records: number;
+  positive_cells_without_records?: number;
+  ranges: { area_id: string; first_id: number; count: number; age_band?: string; sex?: string }[];
 }

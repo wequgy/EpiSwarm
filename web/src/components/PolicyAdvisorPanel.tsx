@@ -37,32 +37,32 @@ function renderFormattedLines(text: string): React.ReactNode {
     const trimmed = line.trim();
     if (!trimmed) return <div key={idx} className="h-2" />;
     if (trimmed === '---' || trimmed === '***') {
-      return <hr key={idx} className="border-[#D4DFD7] my-2" />;
+      return <hr key={idx} className="border-[#E2E8F0] my-2" />;
     }
     if (trimmed.startsWith('### ')) {
       return (
-        <h4 key={idx} className="text-xs font-bold uppercase tracking-wider text-[#172923] mt-3 mb-1">
+        <h4 key={idx} className="text-xs font-bold uppercase tracking-wider text-[#0F172A] mt-3 mb-1">
           {trimmed.slice(4)}
         </h4>
       );
     }
     if (trimmed.startsWith('## ')) {
       return (
-        <h3 key={idx} className="text-sm font-bold text-[#172923] mt-3 mb-1">
+        <h3 key={idx} className="text-sm font-bold text-[#0F172A] mt-3 mb-1">
           {trimmed.slice(3)}
         </h3>
       );
     }
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       return (
-        <div key={idx} className="flex items-start gap-2 text-xs text-[#1F1E26] leading-relaxed pl-1">
-          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#508675] shrink-0" />
+        <div key={idx} className="flex items-start gap-2 text-xs text-[#0F172A] leading-relaxed pl-1">
+          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#2563EB] shrink-0" />
           <span>{renderInlineBold(trimmed.slice(2))}</span>
         </div>
       );
     }
     return (
-      <p key={idx} className="text-xs text-[#1F1E26] leading-relaxed">
+      <p key={idx} className="text-xs text-[#0F172A] leading-relaxed">
         {renderInlineBold(trimmed)}
       </p>
     );
@@ -74,7 +74,7 @@ function renderInlineBold(text: string): React.ReactNode {
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <strong key={i} className="font-semibold text-[#172923]">
+        <strong key={i} className="font-semibold text-[#0F172A]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -88,7 +88,7 @@ function renderInlineBold(text: string): React.ReactNode {
     }
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
-        <code key={i} className="font-mono text-[11px] bg-[#EAF0E9] text-[#1F1E26] px-1 py-0.5 rounded">
+        <code key={i} className="font-mono text-[11px] bg-[#F1F5F9] text-[#0F172A] px-1 py-0.5 rounded">
           {part.slice(1, -1)}
         </code>
       );
@@ -144,19 +144,19 @@ export const PolicyAdvisorPanel: React.FC<PolicyAdvisorPanelProps> = ({ activeRu
   return (
     <div className="space-y-6">
       {/* Header Card */}
-      <div className="bg-white/95 border border-[#D4DFD7] rounded-2xl p-5 shadow-xs space-y-3">
+      <div className="bg-white/95 border border-[#E2E8F0] rounded-2xl p-5 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#172923] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#508675]" />
+            <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#2563EB]" />
               Policy Advisor: Telemetry-Grounded Consultation
             </h2>
-            <p className="text-xs text-[#4A6056] mt-0.5">
-              Consult the server-side Policy Advisor (<code className="font-mono text-[11px] bg-[#EAF0E9] px-1.5 py-0.5 rounded">POST /api/advisor/consult</code>) using live telemetry from the selected simulation run.
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Consult the server-side Policy Advisor (<code className="font-mono text-[11px] bg-[#F1F5F9] px-1.5 py-0.5 rounded">POST /api/advisor/consult</code>) using live telemetry from the selected simulation run.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono bg-[#EAF0E9] text-[#1F1E26] border border-[#D4DFD7] self-start sm:self-auto">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D0EF9F]" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono bg-[#F1F5F9] text-[#0F172A] border border-[#E2E8F0] self-start sm:self-auto">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#DBEAFE]" />
             {runLabel || activeRunId || 'No run selected'}
           </span>
         </div>
@@ -208,8 +208,8 @@ export const PolicyAdvisorPanel: React.FC<PolicyAdvisorPanelProps> = ({ activeRu
               onClick={() => setPrompt(q)}
               className={`px-3 py-1.5 rounded-full text-[11px] font-medium border transition cursor-pointer ${
                 prompt === q
-                  ? 'bg-[#E6F2DA] text-[#172923] border-[#B9DFA2]'
-                  : 'bg-[#F7FAF7] text-[#4A6056] border-[#D4DFD7] hover:text-[#172923] hover:bg-[#EAF0E9]'
+                  ? 'bg-[#E6F2DA] text-[#0F172A] border-[#DBEAFE]'
+                  : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0] hover:text-[#0F172A] hover:bg-[#F1F5F9]'
               }`}
             >
               {q.length > 56 ? `${q.slice(0, 56)}…` : q}
@@ -232,14 +232,14 @@ export const PolicyAdvisorPanel: React.FC<PolicyAdvisorPanelProps> = ({ activeRu
         </div>
 
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] text-[#4A6056]">
+          <span className="text-[11px] text-[#64748B]">
             Grounded strictly in server-side run metrics &amp; validation caveats.
           </span>
           <button
             type="button"
             disabled={!activeRunId || !prompt.trim() || isLoading}
             onClick={() => handleConsult()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#D0EF9F] hover:bg-[#b2eb3b] text-[#172923] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#DBEAFE] hover:bg-[#b2eb3b] text-[#0F172A] shadow-xs disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
           >
             {isLoading ? (
               <>
@@ -266,9 +266,9 @@ export const PolicyAdvisorPanel: React.FC<PolicyAdvisorPanelProps> = ({ activeRu
       {/* Responses */}
       {turns.length === 0 ? (
         <div className="surface-lavender p-8 text-center space-y-2">
-          <Sparkles className="w-6 h-6 text-[#508675] mx-auto" />
-          <div className="text-sm font-semibold text-[#172923]">No Policy Briefs Generated Yet</div>
-          <p className="text-xs text-[#4A6056] max-w-md mx-auto">
+          <Sparkles className="w-6 h-6 text-[#2563EB] mx-auto" />
+          <div className="text-sm font-semibold text-[#0F172A]">No Policy Briefs Generated Yet</div>
+          <p className="text-xs text-[#64748B] max-w-md mx-auto">
             Select a quick inquiry above or enter a custom question, then click <strong>Consult Policy Advisor</strong> to generate a telemetry-grounded brief.
           </p>
         </div>
@@ -276,11 +276,11 @@ export const PolicyAdvisorPanel: React.FC<PolicyAdvisorPanelProps> = ({ activeRu
         <div className="space-y-4">
           {turns.map((turn) => (
             <div key={turn.id} className="surface-panel p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D4DFD7]">
-                <div className="text-xs font-semibold text-[#172923]">{turn.prompt}</div>
-                <div className="flex items-center gap-2 text-[11px] font-mono text-[#4A6056]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+                <div className="text-xs font-semibold text-[#0F172A]">{turn.prompt}</div>
+                <div className="flex items-center gap-2 text-[11px] font-mono text-[#64748B]">
                   {turn.result.available ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F2DA] text-[#172923] border border-[#B9DFA2]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E6F2DA] text-[#0F172A] border border-[#DBEAFE]">
                       <CheckCircle2 className="w-3 h-3" />
                       {turn.result.model}
                     </span>

@@ -72,6 +72,7 @@ class RunRunner:
         self.user_paused: bool = False
         self.stop_requested: bool = False
         self.error: Optional[str] = None
+        self.backend_error_code: Optional[str] = None
         self.created_at: str = datetime.now(timezone.utc).isoformat()
         self.started_at: Optional[str] = None
         self.completed_at: Optional[str] = None
@@ -123,6 +124,8 @@ class RunRunner:
             )
             return {
                 "job_id": self.job_id,
+                "case_id": self.req.case_id,
+                "execution_sha256": self.req.execution_sha256,
                 "state": self.state.value,
                 "reason": self.reason,
                 "current_day": self.current_day,
@@ -130,6 +133,9 @@ class RunRunner:
                 "progress": round(progress, 4),
                 "user_paused": self.user_paused,
                 "error": self.error,
+                "backend_error_code": self.backend_error_code,
+                "checkpoint_day": self.live_run.checkpoint.day if self.live_run and self.live_run.checkpoint else None,
+                "atomic_day_storage": bool(self.live_run and self.live_run.journal),
                 "decision_sources": last_ds,
                 "backend": backend,
                 "model": last_ds.get("model", backend),
@@ -177,6 +183,7 @@ class RunRunner:
         with self._lock:
             if self.state in (RunnerState.COMPLETED, RunnerState.FAILED, RunnerState.STOPPED):
                 return
+            self.backend_error_code = None
             self.user_paused = False
             if self.live_run is not None:
                 self.live_run.resume()
@@ -208,25 +215,6 @@ class RunRunner:
                 self._finalize_completion()
             return frames
 
-    def continue_in_rule_mode(self) -> None:
-        """Explicit user action after backend_error: switch remaining days to RulePolicy marked DEGRADED."""
-        from episwarm.behavior.policy_rules import RulePolicy
-
-        with self._lock:
-            if self.live_run is not None and self.live_run.session is not None:
-                sess = self.live_run.session
-                sess.effective_mode = "rule"
-                sess.effective_enable_behavior = True
-                sess.allow_degrade = True
-                sess.policy_backend = "rule_degraded"
-                sess.active_policy = RulePolicy()
-            self.error = None
-            self.user_paused = False
-            self.state = RunnerState.RUNNING
-            self.reason = "Explicitly continued in rule mode (degraded)"
-            self._wake_event.set()
-        self._emit({"type": "state", **self.get_state_payload()})
-
     def _prepare_session(self) -> None:
         with self._lock:
             self.state = RunnerState.PREPARING
@@ -235,20 +223,17 @@ class RunRunner:
 
         from episwarm.packs.completeness import get_region_completeness
 
-        compiled_case: Optional[Dict[str, Any]] = None
-        if getattr(self.req, "case_id", None):
-            from episwarm.service.case_file import CaseFileService
-            cf_svc = CaseFileService()
-            compiled_case = cf_svc.compile_case_file(self.req.case_id)
-            if compiled_case.get("errors"):
-                raise ValueError(f"CaseFile '{self.req.case_id}' validation failed: {compiled_case['errors']}")
+        from episwarm.service.run_inputs import prepare_inputs, read_inputs
+        frozen, inputs = (read_inputs(self.req.execution_sha256) if self.req.execution_sha256
+                          else prepare_inputs(self.req))
+        compiled_case = inputs["case"]
 
-        if compiled_case and compiled_case.get("compiled_region_dir"):
-            r_dir = Path(compiled_case["compiled_region_dir"])
-            completeness = {"pack_status": "user_supplied", "synthetic": False, "source": f"case:{self.req.case_id}"}
+        if compiled_case:
+            r_dir = frozen / "region"
+            completeness = {"pack_status": "user_supplied", "synthetic": compiled_case["synthetic"], "source": f"case:{self.req.case_id}"}
             self.region_loaded = f"case:{self.req.case_id}"
         else:
-            r_dir = REGIONS_DIR / self.req.region_id
+            r_dir = frozen / "region"
             if not r_dir.exists() or not (r_dir / "region.yaml").exists():
                 raise FileNotFoundError(f"Requested region pack '{self.req.region_id}' does not exist at {r_dir}.")
             completeness = get_region_completeness(self.req.region_id) or {}
@@ -260,108 +245,21 @@ class RunRunner:
         self.synthetic = bool(completeness.get("synthetic", True))
         self.region_completeness = completeness
 
-        req_fields_set = getattr(self.req, "model_fields_set", set())
-        dis_ov = compiled_case.get("disease_overrides", {}) if compiled_case else {}
-        effective_disease_id = self.req.disease_id
-        if dis_ov.get("preset_id") and "disease_id" not in req_fields_set:
-            candidate_d_file = DISEASES_DIR / f"{dis_ov['preset_id']}.yaml"
-            if candidate_d_file.exists():
-                effective_disease_id = str(dis_ov["preset_id"])
-
-        d_file = DISEASES_DIR / f"{effective_disease_id}.yaml"
-        if not d_file.exists():
-            raise FileNotFoundError(f"Requested disease pack '{effective_disease_id}' does not exist at {d_file}.")
-        with open(d_file, "r", encoding="utf-8") as f:
-            d_pack = DiseasePack(**yaml.safe_load(f))
-        if dis_ov:
-            if dis_ov.get("r0") is not None:
-                d_pack.transmission.r0 = float(dis_ov["r0"])
-            if dis_ov.get("incubation_mean_days") is not None:
-                inc_days = float(dis_ov["incubation_mean_days"])
-                for tr in d_pack.transitions:
-                    if tr.from_state == "E" and tr.duration is not None:
-                        tr.duration.mean_days = inc_days
-            if dis_ov.get("infectious_mean_days") is not None:
-                inf_days = float(dis_ov["infectious_mean_days"])
-                for tr in d_pack.transitions:
-                    if tr.from_state in ("I_symp", "I_asymp") and tr.duration is not None:
-                        tr.duration.mean_days = inf_days
-        self._d_pack = d_pack
-
-        s_file = SCENARIOS_DIR / f"{self.req.scenario_id}.yaml"
-        if not s_file.exists():
-            raise FileNotFoundError(f"Requested scenario pack '{self.req.scenario_id}' does not exist at {s_file}.")
-        with open(s_file, "r", encoding="utf-8") as f:
-            s_pack = ScenarioPack(**yaml.safe_load(f))
-
-        scen_ov = compiled_case.get("scenario_overrides", {}) if compiled_case else {}
-
-        # Seed 0 is valid! Never use `or 42`.
-        if "random_seed" in req_fields_set and self.req.random_seed is not None:
-            seed = self.req.random_seed
-        elif scen_ov.get("random_seed") is not None:
-            seed = int(scen_ov["random_seed"])
-        else:
-            seed = self.req.random_seed if self.req.random_seed is not None else 42
-        s_pack.random_seed = seed
-
-        if self.req.horizon_days is not None:
-            s_pack.horizon_days = self.req.horizon_days
-        elif scen_ov.get("horizon_days") is not None:
-            s_pack.horizon_days = int(scen_ov["horizon_days"])
-
-        if scen_ov.get("interventions"):
-            from episwarm.packs.scenario import InterventionAction
-            compiled_ivs = []
-            for idx, iv_raw in enumerate(scen_ov["interventions"]):
-                if isinstance(iv_raw, InterventionAction):
-                    compiled_ivs.append(iv_raw)
-                elif isinstance(iv_raw, dict):
-                    compiled_ivs.append(
-                        InterventionAction(
-                            name=str(iv_raw.get("name") or f"case_iv_{idx}"),
-                            measure_type=str(iv_raw.get("measure_type") or iv_raw.get("type") or "mask_mandate"),
-                            area_id=str(iv_raw.get("area_id") or "ALL"),
-                            start_day=int(iv_raw.get("start_day", 0)),
-                            end_day=int(iv_raw.get("end_day", s_pack.horizon_days)),
-                            stringency=float(iv_raw.get("stringency", 0.5)),
-                            cost_per_day=float(iv_raw.get("cost_per_day", 1.0)),
-                            parameters=dict(iv_raw.get("parameters") or {}),
-                        )
-                    )
-            if compiled_ivs:
-                s_pack.interventions = compiled_ivs
-
-        if self.req.behavior_mode is not None:
-            effective_bm = self.req.behavior_mode
-            bm_source = "request"
-        elif scen_ov.get("behavior_mode") is not None:
-            effective_bm = str(scen_ov["behavior_mode"])
-            bm_source = "case_file"
-        elif getattr(s_pack, "behavior_mode", None) is not None:
-            effective_bm = s_pack.behavior_mode
-            bm_source = "scenario"
-        else:
-            effective_bm = "rule"
-            bm_source = "default"
-        s_pack.behavior_mode = effective_bm
+        req_fields_set = set(inputs["explicit_fields"])
+        dis_ov = compiled_case["disease_overrides"] if compiled_case else {}
+        effective_disease_id = dis_ov["preset_id"] if dis_ov and "disease_id" not in req_fields_set else self.req.disease_id
+        d_pack = DiseasePack.model_validate(inputs["effective"]["disease"])
+        s_pack = ScenarioPack.model_validate(inputs["effective"]["scenario"])
+        b_pack = BehaviorPack.model_validate(inputs["effective"]["behavior"])
+        effective_bm = inputs["behavior_mode"]
+        bm_source = inputs["behavior_mode_source"]
+        effective_scale = inputs["scale_agents"]
+        seed = s_pack.random_seed
+        scen_ov = compiled_case["scenario_overrides"] if compiled_case else {}
+        self._d_pack, self._s_pack = d_pack, s_pack
         self.behavior_mode_effective = effective_bm
         self.behavior_mode_source = bm_source
-        self._s_pack = s_pack
         self.total_days = s_pack.horizon_days
-
-        b_id = getattr(self.req, "behavior_id", "default") or "default"
-        b_file = BEHAVIOR_DIR / f"{b_id}.yaml"
-        if not b_file.exists():
-            raise FileNotFoundError(f"Requested behavior pack '{b_id}' does not exist at {b_file}.")
-        with open(b_file, "r", encoding="utf-8") as f:
-            b_pack = BehaviorPack(**yaml.safe_load(f))
-
-        effective_scale = (
-            int(scen_ov["scale_agents"])
-            if (scen_ov.get("scale_agents") is not None and "scale_agents" not in req_fields_set)
-            else self.req.scale_agents
-        )
 
         pop = build_synthetic_population(
             region_dir=r_dir,
@@ -371,7 +269,9 @@ class RunRunner:
 
         config_provenance: Dict[str, Any] = {
             "case_id": getattr(self.req, "case_id", None),
-            "region_source": f"case_file:{self.req.case_id}" if (compiled_case and compiled_case.get("compiled_region_dir")) else f"region_pack:{self.req.region_id}",
+            "execution_sha256": self.req.execution_sha256,
+            "case_snapshot_sha256": compiled_case["snapshot_sha256"] if compiled_case else None,
+            "region_source": f"case_file:{self.req.case_id}" if compiled_case else f"region_pack:{self.req.region_id}",
             "region_loaded": self.region_loaded,
             "pack_status": self.pack_status,
             "disease_source": "case_file" if (dis_ov.get("preset_id") and "disease_id" not in req_fields_set and effective_disease_id == str(dis_ov["preset_id"])) else "request",
@@ -408,7 +308,8 @@ class RunRunner:
         )
 
         with self._lock:
-            if self.live_run.is_completed:
+            self.current_day = self.live_run.current_day
+            if self.live_run.is_completed and self.live_run.journal is None:
                 self.state = RunnerState.COMPLETED
                 self.reason = "Completed"
             elif self.user_paused:
@@ -420,26 +321,29 @@ class RunRunner:
         self._emit({"type": "state", **self.get_state_payload()})
 
     def _finalize_completion(self) -> None:
+        try:
+            if self.live_run is not None:
+                self.live_run.is_completed = True
+                if self.live_run.session is not None and self.live_run.journal is None:
+                    self.live_run.checkpoint = self.live_run.session.build_checkpoint(self.current_day)
+                    self.live_run._save_checkpoint()
+            if self.on_complete and self.live_run and self.live_run.session and self._d_pack and self._s_pack:
+                res = self.live_run.session.build_results(is_paused=False, checkpoint=self.live_run.checkpoint)
+                self.on_complete(self.job_id, res, self.live_run.pop, self._d_pack,
+                                 self._s_pack, self._region_dir, self.req)
+        except Exception as exc:
+            with self._lock:
+                self.state = RunnerState.FAILED
+                self.reason = "Could not publish completed results"
+                self.error = str(exc)
+            if self.on_fail:
+                self.on_fail(self.job_id, self.error)
+            self._emit({"type": "state", **self.get_state_payload()})
+            return
         with self._lock:
             self.state = RunnerState.COMPLETED
             self.reason = "Simulation completed"
             self.completed_at = datetime.now(timezone.utc).isoformat()
-            if self.live_run is not None:
-                self.live_run.is_completed = True
-                if self.live_run.session is not None:
-                    self.live_run.checkpoint = self.live_run.session.build_checkpoint(self.current_day)
-                    self.live_run._save_checkpoint()
-        if self.on_complete and self.live_run and self.live_run.session and self._d_pack and self._s_pack:
-            res = self.live_run.session.build_results(is_paused=False, checkpoint=self.live_run.checkpoint)
-            self.on_complete(
-                self.job_id,
-                res,
-                self.live_run.pop,
-                self._d_pack,
-                self._s_pack,
-                self._region_dir,
-                self.req,
-            )
         self._emit({"type": "state", **self.get_state_payload()})
         self._emit({"type": "completed", "current_day": self.current_day})
 
@@ -513,7 +417,10 @@ class RunRunner:
 
             except Exception as e:
                 from episwarm.ai.config import BackendUnavailable
+                from episwarm.service.day_journal import StaleRunWriter
 
+                if isinstance(e, StaleRunWriter):
+                    return
                 err_str = str(e)
                 is_backend_err = isinstance(e, BackendUnavailable)
                 with self._lock:
@@ -522,6 +429,7 @@ class RunRunner:
                     if self.live_run:
                         self.live_run.pause()
                     if is_backend_err:
+                        self.backend_error_code = e.error_code
                         self.state = RunnerState.BACKEND_ERROR
                         self.reason = err_str
                     else:

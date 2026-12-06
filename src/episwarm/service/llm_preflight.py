@@ -93,6 +93,7 @@ def _check_gemini_decision(cfg: LLMConfig) -> Dict[str, Any]:
             model=model,
             base_url=cfg.gemini_base_url,
             timeout_sec=8.0,
+            max_attempts=1,
             allow_degrade=False,
         )
         res_map = client.make_decisions(

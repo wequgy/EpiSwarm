@@ -80,12 +80,27 @@ def _run_single_seed(
     disease_pack: DiseasePack,
     scenario_pack: ScenarioPack,
     seed: int,
-    behavior_mode: Optional[str] = None
+    behavior_mode: Optional[str] = None,
+    behavior_pack: Optional[Any] = None,
+    resources_df: Optional[Any] = None,
+    areas_df: Optional[Any] = None,
+    allow_degrade: bool = False,
+    enable_rumor: bool = True,
 ) -> SingleSeedResult:
-    """Worker task executing a single simulation seed."""
+    """Worker task executing a single simulation seed with full unified model inputs."""
     sc = scenario_pack.model_copy(deep=True)
     sc.random_seed = seed
-    res = run_simulation(pop, disease_pack, sc, behavior_mode=behavior_mode)
+    res = run_simulation(
+        pop,
+        disease_pack,
+        sc,
+        resources_df=resources_df,
+        areas_df=areas_df,
+        behavior_pack=behavior_pack,
+        behavior_mode=behavior_mode,
+        allow_degrade=allow_degrade,
+        enable_rumor=enable_rumor,
+    )
 
     inf_c = res.daily_state_counts[:, [i for i, s in enumerate(disease_pack.states) if s.infectious]].sum(axis=1)
     peak_d = int(np.argmax(inf_c))
@@ -114,6 +129,11 @@ def run_replicates(
     paired_scenario: Optional[ScenarioPack] = None,
     max_workers: Optional[int] = None,
     use_processes: bool = True,
+    behavior_pack: Optional[Any] = None,
+    resources_df: Optional[Any] = None,
+    areas_df: Optional[Any] = None,
+    allow_degrade: bool = False,
+    enable_rumor: bool = True,
 ) -> ReplicateSummary:
     """Execute N paired replicates in parallel across Common Random Numbers (CRN).
 
@@ -145,8 +165,9 @@ def run_replicates(
             runtime_sec=d["runtime_sec"],
         )
 
-    # Run Scenario A
-    if use_processes and workers > 1:
+    # Run Scenario A (if full DataFrames/behavior_pack are provided, use thread pool so exact unified inputs pass through)
+    has_extra_inputs = any(x is not None for x in (behavior_pack, resources_df, areas_df))
+    if use_processes and workers > 1 and not has_extra_inputs:
         try:
             with SharedPopulationContext(pop) as shm_ctx:
                 d_dict = disease_pack.model_dump()
@@ -170,7 +191,7 @@ def run_replicates(
             results_a.clear()
             with ThreadPoolExecutor(max_workers=workers) as executor:
                 futures = {
-                    executor.submit(_run_single_seed, pop, disease_pack, scenario_pack, s, behavior_mode): s
+                    executor.submit(_run_single_seed, pop, disease_pack, scenario_pack, s, behavior_mode, behavior_pack, resources_df, areas_df, allow_degrade, enable_rumor): s
                     for s in seeds
                 }
                 for fut in as_completed(futures):
@@ -178,7 +199,7 @@ def run_replicates(
     else:
         with ThreadPoolExecutor(max_workers=workers) as executor:
             futures = {
-                executor.submit(_run_single_seed, pop, disease_pack, scenario_pack, s, behavior_mode): s
+                executor.submit(_run_single_seed, pop, disease_pack, scenario_pack, s, behavior_mode, behavior_pack, resources_df, areas_df, allow_degrade, enable_rumor): s
                 for s in seeds
             }
             for fut in as_completed(futures):

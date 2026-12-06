@@ -16,6 +16,16 @@ except ImportError:
     pass
 
 
+DEFAULT_GEMINI_BATCH_SIZE = 80
+
+
+def gemini_batch_size(default: int = DEFAULT_GEMINI_BATCH_SIZE) -> int:
+    size = int(os.getenv("GEMINI_MAX_BATCH_SIZE", str(default)))
+    if size < 1:
+        raise ValueError("GEMINI_MAX_BATCH_SIZE must be positive")
+    return size
+
+
 class DecisionSource(str, Enum):
     """Provenance tag required on every behavioral decision."""
 

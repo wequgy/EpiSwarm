@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Any, Callable
 
 from pydantic import ValidationError
 from episwarm.advisor.schemas import Recommendation
+from episwarm.ai.gemini_transport import generate_content
 from episwarm.advisor.tools import AdvisorToolKit
 from episwarm.packs.scenario import InterventionAction
 
@@ -266,7 +267,7 @@ class AdvisorAgent:
             response = None
             for backoff_retry in range(3):
                 try:
-                    response = client.models.generate_content(
+                    response = generate_content(client,
                         model=self.model_name,
                         contents=history,
                         config=types.GenerateContentConfig(
@@ -355,7 +356,7 @@ class AdvisorAgent:
             )
             history.append(retry_content)
             try:
-                retry_resp = client.models.generate_content(
+                retry_resp = generate_content(client,
                     model=self.model_name,
                     contents=history,
                     config=types.GenerateContentConfig(temperature=0.0)

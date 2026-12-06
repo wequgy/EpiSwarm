@@ -94,18 +94,18 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
           : 16 + arRatio * 56 + popRatio * 20;
 
       // Color driven by real simulation timing & selectedDay
-      let baseColor = '#C1D5C9'; // unreached / baseline lavender-grey
+      let baseColor = '#94A3B8'; // unreached / baseline lavender-grey
       const hasArrived = area.status !== 'No Local Transmission' && selectedDay >= area.arrival_day;
       const isStrained = typeof area.hospital_strain_day === 'number' && area.hospital_strain_day > 0 && selectedDay >= area.hospital_strain_day;
       const isPeak = hasArrived && selectedDay >= area.peak_day;
 
       if (layerMode === 'wavefront') {
         if (area.area_id === firstHitArea && selectedDay >= firstHitDay) {
-          baseColor = '#D0EF9F'; // signature Lime origin
+          baseColor = '#DBEAFE'; // signature Lime origin
         } else if (isPeak) {
           baseColor = '#D65C68'; // peak crimson
         } else if (hasArrived) {
-          baseColor = '#508675'; // active wavefront periwinkle
+          baseColor = '#2563EB'; // active wavefront periwinkle
         }
       } else if (layerMode === 'strain') {
         if (isStrained) {
@@ -114,7 +114,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
           baseColor = '#D69A35';
         }
       } else {
-        baseColor = popRatio > 0.65 ? '#508675' : popRatio > 0.35 ? '#A8A9FE' : '#C1D5C9';
+        baseColor = popRatio > 0.65 ? '#2563EB' : popRatio > 0.35 ? '#A8A9FE' : '#94A3B8';
       }
 
       return {
@@ -144,11 +144,11 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
       <div className="px-6 py-4 bg-white/[0.03] border-b border-white/10 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#D0EF9F] shadow-[0_0_10px_#D0EF9F]" />
+            <span className="w-2 h-2 rounded-full bg-[#DBEAFE] shadow-[0_0_10px_#DBEAFE]" />
             <h3 className="text-sm font-semibold text-white tracking-tight">
               Isometric Spatial Propagation Diorama
             </h3>
-            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#D0EF9F]">
+            <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#DBEAFE]">
               Day {selectedDay} / {maxDay}
             </span>
           </div>
@@ -171,7 +171,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                 key={l.id}
                 onClick={() => setLayerMode(l.id as LayerMode)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                  active ? 'bg-[#D0EF9F] text-[#172923] font-semibold' : 'text-[#C1D5C9] hover:text-white'
+                  active ? 'bg-[#DBEAFE] text-[#0F172A] font-semibold' : 'text-[#94A3B8] hover:text-white'
                 }`}
               >
                 <Icon className="w-3 h-3" />
@@ -217,7 +217,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                       Math.min(originNode.cy - originNode.height, n.cy - n.height) - 36
                     } ${n.cx} ${n.cy - n.height}`}
                     fill="none"
-                    stroke="#508675"
+                    stroke="#2563EB"
                     strokeWidth="1.2"
                     strokeDasharray="3 3"
                     opacity="0.55"
@@ -251,25 +251,25 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                   <polygon
                     points={`${n.cx - rx},${topY} ${n.cx},${topY + ry} ${n.cx},${n.cy + ry} ${n.cx - rx},${n.cy}`}
                     fill={leftColor}
-                    stroke={isSelected ? '#172923' : 'rgba(15,15,15,0.14)'}
+                    stroke={isSelected ? '#0F172A' : 'rgba(15,15,15,0.14)'}
                     strokeWidth={isSelected ? 1.5 : 0.6}
                   />
                   {/* Right face */}
                   <polygon
                     points={`${n.cx},${topY + ry} ${n.cx + rx},${topY} ${n.cx + rx},${n.cy} ${n.cx},${n.cy + ry}`}
                     fill={rightColor}
-                    stroke={isSelected ? '#172923' : 'rgba(15,15,15,0.14)'}
+                    stroke={isSelected ? '#0F172A' : 'rgba(15,15,15,0.14)'}
                     strokeWidth={isSelected ? 1.5 : 0.6}
                   />
                   {/* Top face */}
                   <polygon
                     points={`${n.cx},${topY - ry} ${n.cx + rx},${topY} ${n.cx},${topY + ry} ${n.cx - rx},${topY}`}
                     fill={topColor}
-                    stroke={isSelected ? '#172923' : 'rgba(15,15,15,0.18)'}
+                    stroke={isSelected ? '#0F172A' : 'rgba(15,15,15,0.18)'}
                     strokeWidth={isSelected ? 1.8 : 0.7}
                   />
                   {isSelected && (
-                    <circle cx={n.cx} cy={topY - ry - 7} r="3.5" fill="#D0EF9F" stroke="#172923" strokeWidth="1.2" />
+                    <circle cx={n.cx} cy={topY - ry - 7} r="3.5" fill="#DBEAFE" stroke="#0F172A" strokeWidth="1.2" />
                   )}
                 </g>
               );
@@ -277,13 +277,13 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
           </svg>
 
           {/* Legend */}
-          <div className="absolute bottom-3 left-4 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-[#12131A]/90 backdrop-blur-md border border-white/15 text-[10px] font-medium text-[#C1D5C9]">
+          <div className="absolute bottom-3 left-4 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-[#12131A]/90 backdrop-blur-md border border-white/15 text-[10px] font-medium text-[#94A3B8]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#D0EF9F]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#DBEAFE]" />
               Origin Sector
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#508675]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
               Wavefront Active
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -291,7 +291,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
               Peak / Strain
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#C1D5C9]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#94A3B8]" />
               Unreached
             </span>
           </div>
@@ -303,11 +303,11 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
             <div className="space-y-4">
               <div>
                 <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#A8A5B8]">
-                  <MapPin className="w-3 h-3 text-[#508675]" />
+                  <MapPin className="w-3 h-3 text-[#2563EB]" />
                   <span>{selectedNode.area.area_id}</span>
                 </div>
                 <h4 className="text-base font-semibold text-white mt-0.5">{selectedNode.area.name}</h4>
-                <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-[#D0EF9F] border border-white/15">
+                <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 text-[#DBEAFE] border border-white/15">
                   {selectedNode.area.status}
                 </span>
               </div>
@@ -321,7 +321,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#A8A5B8]">Arrival Day</span>
-                  <span className="font-mono font-semibold text-[#508675] tabular-nums">
+                  <span className="font-mono font-semibold text-[#2563EB] tabular-nums">
                     Day {selectedNode.area.arrival_day}
                   </span>
                 </div>
@@ -339,7 +339,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#A8A5B8]">Attack Rate</span>
-                  <span className="font-mono font-semibold text-[#D0EF9F] tabular-nums">
+                  <span className="font-mono font-semibold text-[#DBEAFE] tabular-nums">
                     {(selectedNode.area.attack_rate * 100).toFixed(1)}%
                   </span>
                 </div>
@@ -353,7 +353,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
           <div className="pt-4 border-t border-white/10 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] font-mono text-[#A8A5B8]">
               <span>Timeline Scrubber</span>
-              <span className="font-semibold text-[#D0EF9F]">Day {selectedDay}</span>
+              <span className="font-semibold text-[#DBEAFE]">Day {selectedDay}</span>
             </div>
             <input
               type="range"
@@ -364,7 +364,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                 setPlaying(false);
                 setSelectedDay(Number(e.target.value));
               }}
-              className="w-full accent-[#D0EF9F] cursor-pointer"
+              className="w-full accent-[#DBEAFE] cursor-pointer"
               aria-label="Spatial diorama day scrubber"
             />
             <div className="flex items-center gap-2">
@@ -373,7 +373,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                   if (selectedDay >= maxDay) setSelectedDay(0);
                   setPlaying(!playing);
                 }}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#D0EF9F] hover:bg-[#BCE486] text-[#172923] text-xs font-semibold transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DBEAFE] hover:bg-[#BCE486] text-[#0F172A] text-xs font-semibold transition-colors"
               >
                 {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 <span>{playing ? 'Pause' : 'Play Wave'}</span>
@@ -383,7 +383,7 @@ export const SpatialDioramaCanvas: React.FC<SpatialDioramaCanvasProps> = ({
                   setPlaying(false);
                   setSelectedDay(0);
                 }}
-                className="p-1.5 rounded-full border border-white/15 bg-white/5 text-[#C1D5C9] hover:text-white"
+                className="p-1.5 rounded-full border border-white/15 bg-white/5 text-[#94A3B8] hover:text-white"
                 title="Reset to Day 0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />

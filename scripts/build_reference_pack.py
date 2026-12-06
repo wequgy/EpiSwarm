@@ -44,7 +44,8 @@ def build_areas_and_age_structure():
             "parent_id": "LONDON",
             "population": pop_val,
             "households": int(pop_val / 2.45),
-            "area_km2": 45.0,
+            "households_status": "derived",
+            "area_km2": None,
             "lat": 51.5074,
             "lon": -0.1278,
             "source": f"ONS Mid-2020 Population Estimates ({xls_rec.url}, SHA-256: {xls_rec.sha256[:16]})",
@@ -238,18 +239,44 @@ def build_observed_cases():
         d_str = item["date"]
         daily_records.setdefault(d_str, {})["occupied_beds"] = int(item["metric_value"])
 
-    # Build chronological rows
+    # Merge real borough cases from evidence/raw/borough_cases/*.json
+    borough_dir = RAW_DIR / "borough_cases"
+    borough_rows = []
+    if borough_dir.exists():
+        for b_file in sorted(borough_dir.glob("*.json")):
+            aid = b_file.stem
+            with open(b_file, "r", encoding="utf-8") as f:
+                b_data = json.load(f).get("results", [])
+            for item in b_data:
+                d_str = str(item.get("date", ""))
+                if not d_str.startswith("2020"):
+                    continue
+                val = int(item.get("metric_value", 0))
+                borough_rows.append({"date": d_str, "area_id": aid, "positives": val, "status": "real"})
+                daily_records.setdefault(d_str, {})["positives"] = daily_records.get(d_str, {}).get("positives", 0) + val
+
+    if borough_rows:
+        df_bor = pd.DataFrame(borough_rows).sort_values(["date", "area_id"])
+        df_bor.to_csv(OUTPUT_DIR / "positives_by_borough.csv", index=False)
+        print(f"Created positives_by_borough.csv ({len(df_bor)} borough-day records)")
+
+    # Build chronological rows (missing values left empty/NaN, never 0, with coverage flag)
     rows = []
     for d_str in sorted(daily_records.keys()):
-        # Focus on year 2020
         if not d_str.startswith("2020"):
             continue
         vals = daily_records[d_str]
+        has_pos = "positives" in vals
+        has_adm = "hospitalized" in vals
+        has_dth = "deaths" in vals
+        cov = "+".join([k for k, ok in [("cases", has_pos), ("admissions", has_adm), ("deaths", has_dth)] if ok]) or "none"
         rows.append({
             "date": d_str,
-            "positives": 0,
-            "hospitalized": vals.get("hospitalized", 0),
-            "deaths": vals.get("deaths", 0),
+            "positives": vals.get("positives", None),
+            "hospitalized": vals.get("hospitalized", None),
+            "deaths": vals.get("deaths", None),
+            "occupied_beds": vals.get("occupied_beds", None),
+            "coverage": cov,
             "source": f"UKHSA Data Dashboard API (Deaths SHA: {d_rec.sha256[:12]}, Adm SHA: {a_rec.sha256[:12]})",
             "status": "real"
         })
@@ -371,6 +398,11 @@ def register_clean_pack_in_ledger():
             "parents": [RAW_DIR / "ukhsa_london_deaths_2020.json"],
             "license": "Open Government Licence v3.0",
             "notes": "Derived daily registered deaths and hospitalizations time series from UKHSA Data Dashboard API"
+        },
+        "positives_by_borough.csv": {
+            "parents": [RAW_DIR / "ukhsa_london_deaths_2020.json"],
+            "license": "Open Government Licence v3.0",
+            "notes": "Derived daily borough-level confirmed cases merged from UKHSA Data Dashboard API JSON files"
         },
         "policy_timeline.csv": {
             "parents": [RAW_DIR / "oxcgrt_compact_subnational_v1.csv"],

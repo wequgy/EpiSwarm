@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.benchmark import benchmark_scale
+from scripts.benchmark import benchmark_single as benchmark_scale
 
 
 def get_integrity_stats() -> int:
@@ -73,12 +73,12 @@ def update_readme(passed_tests: int, benchmark_df: pd.DataFrame):
     row_100k = benchmark_df[benchmark_df["scale"] == 100000].iloc[0]
     content = re.sub(
         r"Peak RAM at 100,000 agents: \*\*[0-9\.]+ MB\*\*",
-        f"Peak RAM at 100,000 agents: **{row_100k['peak_memory_mb']} MB**",
+        f"Peak RAM at 100,000 agents: **{row_100k['peak_ram_mb']} MB**",
         content
     )
 
     readme_path.write_text(content, encoding="utf-8")
-    print(f"Updated README.md: badge set to {passed_tests} passed, 100k peak RAM {row_100k['peak_memory_mb']} MB.")
+    print(f"Updated README.md: badge set to {passed_tests} passed, 100k peak RAM {row_100k['peak_ram_mb']} MB.")
 
 
 def update_model_card(passed_tests: int, benchmark_df: pd.DataFrame):
@@ -91,13 +91,12 @@ def update_model_card(passed_tests: int, benchmark_df: pd.DataFrame):
 
     # Construct benchmark table
     table_lines = [
-        "| Agent Scale | Synthetic Pop Build | 30-Day Simulation | Total Runtime | Peak Working Set RAM | SoA Theoretical Size |",
+        "| Agent Scale | Synthetic Pop Build | 45-Day Simulation | Total Runtime | Peak Working Set RAM | ms/day |",
         "|:---:|:---:|:---:|:---:|:---:|:---:|"
     ]
     for _, row in benchmark_df.iterrows():
-        pop_time = max(0.01, round(row['total_time_sec'] - row['sim_time_sec'], 2))
         table_lines.append(
-            f"| **{int(row['scale']):,}** | {pop_time:.2f}s | {row['sim_time_sec']:.2f}s | **{row['total_time_sec']:.2f}s** | {row['peak_memory_mb']} MB | {row['theoretical_soa_mb']} MB |"
+            f"| **{int(row['scale']):,}** | {row['t_pop_sec']:.2f}s | {row['t_sim_sec']:.2f}s | **{row['total_sec']:.2f}s** | {row['peak_ram_mb']} MB | {row['ms_per_day']} ms |"
         )
     new_table = "\n".join(table_lines)
 
@@ -131,12 +130,12 @@ def update_status(passed_tests: int, duration_sec: float, benchmark_df: pd.DataF
     test_file_names = ", ".join(f"`{f.name}`" for f in sorted(test_files))
 
     table_lines = [
-        "| scale | horizon_days | attack_rate_pct | peak_infectious | time_per_day_ms | sim_time_sec | total_time_sec | peak_memory_mb | theoretical_soa_mb |",
-        "|---|---|---|---|---|---|---|---|---|"
+        "| scale | horizon | attack_rate | t_pop_sec | t_sim_sec | total_sec | ms_per_day | peak_ram_mb |",
+        "|---|---|---|---|---|---|---|---|"
     ]
     for _, row in benchmark_df.iterrows():
         table_lines.append(
-            f"| {int(row['scale']):,} | {int(row['horizon_days'])} | {row['attack_rate_pct']}% | {int(row['peak_infectious']):,} | {row['time_per_day_ms']} | {row['sim_time_sec']} | {row['total_time_sec']} | {row['peak_memory_mb']} | {row['theoretical_soa_mb']} |"
+            f"| {int(row['scale']):,} | {int(row['horizon'])} | {row['attack_rate'] * 100:.2f}% | {row['t_pop_sec']} | {row['t_sim_sec']} | {row['total_sec']} | {row['ms_per_day']} | {row['peak_ram_mb']} |"
         )
     benchmark_table = "\n".join(table_lines)
 
@@ -226,12 +225,37 @@ Per the Third Independent Audit (November 2026), the following integrity rectifi
     print(f"Updated docs/STATUS.md: {passed_tests} tests passed in {duration_sec:.2f}s.")
 
 
+def get_frontend_stats() -> tuple[int, int]:
+    """Run Vitest and tsc+vite build live."""
+    npm_cmd = "npm.cmd" if sys.platform == "win32" else "npm"
+    print("Running frontend Vitest suite live...")
+    proc_test = subprocess.run([npm_cmd, "--prefix", "web", "run", "test", "--", "--run"], capture_output=True, text=True)
+    out_test = proc_test.stdout + proc_test.stderr
+    if proc_test.returncode != 0:
+        print("CRITICAL AUDIT FAILURE: Vitest reported failures!")
+        print(out_test[-2000:])
+        sys.exit(1)
+    out_test_clean = re.sub(r"\x1b\[[0-9;]*m", "", out_test)
+    m = re.search(r"Tests\s+(\d+)\s+passed", out_test_clean)
+    v_passed = int(m.group(1)) if m else 0
+
+    print("Running frontend TypeScript + Vite build live...")
+    proc_build = subprocess.run([npm_cmd, "--prefix", "web", "run", "build"], capture_output=True, text=True)
+    if proc_build.returncode != 0:
+        print("CRITICAL AUDIT FAILURE: Frontend build (tsc/vite) failed!")
+        print((proc_build.stdout + proc_build.stderr)[-2000:])
+        sys.exit(1)
+    return v_passed, 1
+
+
 def main():
     print("=== EpiSwarm Real Status & Benchmark Generation ===")
     get_integrity_stats()
 
     passed_tests, total_tests, duration = get_test_stats()
     print(f"Verified: {passed_tests} / {total_tests} tests passed in {duration:.2f}s.")
+    v_passed, _ = get_frontend_stats()
+    print(f"Verified frontend: {v_passed} Vitest tests passed, tsc+vite build OK.")
 
     print("\nRunning live benchmark suite...")
     b_df = run_benchmarks()

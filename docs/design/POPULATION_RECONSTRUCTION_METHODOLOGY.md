@@ -1,0 +1,7 @@
+# Population reconstruction methodology
+
+The authority register assigns area, age band and sex only where the submitted aggregate controls support those fields. The [London audit](LONDON_DATA_INVENTORY.md) reconciles the ONS workbook's female and male counts to its persons table within each age band and area. The four bands are 0–4, 5–17, 18–64 and 65+. The validator requires a common reference date, a consistent area and cell layout, and integer counts that sum to each submitted area total.
+
+The allocator first apportions the requested size by area using integer largest remainder. It separately apportions each area's assigned count across its source demographic cells. Remainder ties use deterministic ordering. Compact ranges encode the assignments and support resident lookup. An ID is local to its sample and has no relationship to a real person. A dataset or sample revision can change the assignment for the same integer ID.
+
+The 9,002,488-ID allocation exactly reproduces all 264 controls. The 50,000-ID and 1,000,000-ID allocations cover all 33 areas and every positive control cell. The 132 age shares in the pack agree with ONS counts within the precision of the published CSV, with a maximum absolute error of 0.000000500. These are demographic control and implementation checks. They establish neither household fidelity nor epidemic calibration. Exact age and household, employment, education, mobility and activity assignments remain unavailable in this workflow.

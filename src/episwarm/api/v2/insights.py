@@ -174,7 +174,18 @@ def _get_job_or_404(run_id: str):
 
 def _load_run_population_and_checkpoint(job_id: str, job) -> Tuple[Optional[PopulationSoA], Optional[SimulationCheckpoint]]:
     """Loads checkpoint and builds population for demographic equity analysis."""
-    job_dir = Path("runs") / job_id
+    from episwarm.service.config import RUNS_DIR
+    from episwarm.service.day_journal import RunDayJournal
+    from episwarm.service.committed_run import load_committed_run
+
+    job_dir = RUNS_DIR / job_id
+    if (job_dir / RunDayJournal.FILE_NAME).exists():
+        try:
+            pop, checkpoint, _ = load_committed_run(job_dir, job_id, job.request.execution_sha256)
+        except (ValueError, OSError):
+            return None, None
+        return pop, checkpoint
+
     cp = None
     for cp_file in [job_dir / "checkpoint.pkl", job_dir / "latest_checkpoint.pkl"]:
         if cp_file.exists():
@@ -743,12 +754,14 @@ def get_insights_how_sure(run_id: str) -> HowSureResponse:
     # Read verified validation card from disk if available to guarantee honest status and failed targets
     failed_targets: List[Dict[str, Any]] = []
     fresh_guidance: Optional[str] = None
-    vcard_path = Path("docs/validation/VALIDATION_CARD.json")
+    vcard_path = Path("docs/validation/VALIDATION_CARD_v4.json")
     if vcard_path.exists():
         try:
             vc_data = json.loads(vcard_path.read_text(encoding="utf-8"))
-            val_status = vc_data.get("status", val_status)
-            failed_targets = vc_data.get("failed_targets", [])
+            val_status = vc_data.get("overall_status", val_status)
+            failed_targets = [{"name": name, **target} for name, target in
+                              vc_data.get("wave1_calibration", {}).get("targets_15_disjoint_seeds", {}).items()
+                              if target.get("passed") is False]
             fresh_guidance = vc_data.get("fresh_dataset_guidance")
             if val_status == "UNVALIDATED":
                 trust_tier = "Tier 3: Unvalidated (Held-out Evaluation Failed)"
